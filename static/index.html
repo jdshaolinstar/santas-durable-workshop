@@ -6,301 +6,539 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
 <style>
-  :root { --bg:#0b1020; --panel:#11172b; --line:#243055; --text:#e8ecf8; --dim:#8a94b3;
-          --ok:#3ddc84; --warn:#ffc53d; --bad:#ff4d5e; --a:#5aa9ff; --b:#ff8ad8; }
+  :root { --bg:#070b18; --panel:#0e1428; --panel2:#121a33; --line:#222c50; --text:#e8ecf8; --dim:#8a94b3;
+          --ok:#3ddc84; --warn:#ffc53d; --bad:#ff4d5e; --dur:#4fb3ff; --pln:#ff9f43; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
-    font:14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
-  #app { display:grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr; height:100%; }
-  header { grid-column: 1 / 3; display:flex; align-items:center; gap:16px; padding:10px 16px;
-    border-bottom:1px solid var(--line); background:#0d1326; }
-  header h1 { font-size:16px; margin:0; letter-spacing:.02em; }
-  header h1 span { color:var(--dim); font-weight:400; }
-  #banner { margin-left:auto; padding:6px 12px; border-radius:6px; font-weight:600; font-size:13px;
-    background:#1a2a1f; color:var(--ok); border:1px solid #2b5a3a; transition:all .2s; }
-  #banner.down { background:#3a1218; color:#fff; border-color:var(--bad); animation: pulse 0.8s infinite; }
-  #banner.recovered { background:#10304a; color:#bfe3ff; border-color:var(--a); }
-  @keyframes pulse { 50% { background:#6a1420; } }
+    font:13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  #app { display:grid; grid-template-columns: 1fr 420px; grid-template-rows: auto 1fr; height:100%; }
+  header { grid-column: 1 / 3; display:flex; align-items:center; gap:14px; padding:9px 16px;
+    border-bottom:1px solid var(--line); background:#0a1022; }
+  header h1 { font-size:16px; margin:0; white-space:nowrap; }
+  header .sub { color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #banner { margin-left:auto; padding:6px 12px; border-radius:6px; font-weight:700; font-size:12px; white-space:nowrap;
+    background:#10261a; color:var(--ok); border:1px solid #2b5a3a; }
+  #banner.down { background:#3a1218; color:#fff; border-color:var(--bad); animation: pulse .7s infinite; }
+  #banner.recovered { background:#0e2a44; color:#cfe8ff; border-color:var(--dur); }
+  @keyframes pulse { 50% { background:#7a1424; } }
+  #stage { position:relative; min-height:0; }
   canvas { width:100%; height:100%; display:block; outline:none; }
-  #stage { position:relative; }
-  #overlay { position:absolute; left:16px; bottom:14px; color:var(--dim); font-size:12px; pointer-events:none; }
+  .cams { position:absolute; top:10px; left:10px; display:flex; gap:6px; }
+  .cams button { flex:none; padding:5px 9px; font-size:11px; background:#0d1430cc; }
+  #downOverlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center; pointer-events:none;
+    background: radial-gradient(ellipse at center, #ff203018 0%, #ff203040 100%); }
+  #downOverlay div { font: 800 42px/1 ui-sans-serif, system-ui; color:#ff4d5e; letter-spacing:.06em; text-shadow:0 0 24px #ff2030;
+    border:3px solid #ff4d5e; padding:14px 26px; border-radius:10px; background:#1a050acc; }
+  #downOverlay small { display:block; font-size:14px; color:#ffd0d5; letter-spacing:0; margin-top:8px; font-weight:500; }
+  #hint { position:absolute; left:12px; bottom:10px; color:var(--dim); font-size:11px; pointer-events:none; }
   aside { border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
-  .controls { padding:14px; display:flex; gap:8px; border-bottom:1px solid var(--line); }
-  button { flex:1; padding:10px 12px; border-radius:6px; border:1px solid var(--line); background:#1b2445;
-    color:var(--text); font-weight:600; cursor:pointer; font-size:13px; }
-  button:hover { filter:brightness(1.2); }
-  button.kill { background:#4a1119; border-color:var(--bad); color:#fff; }
-  button:disabled { opacity:.4; cursor:default; }
-  .explain { padding:10px 14px; font-size:12px; color:var(--dim); border-bottom:1px solid var(--line); }
-  .explain b { color:var(--text); }
-  .legend { display:flex; gap:10px; margin-top:6px; flex-wrap:wrap; }
-  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
-  #toys { overflow:auto; padding:10px 14px; flex:1; min-height:0; }
-  .toy { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; background:#0e1429; }
-  .toy .top { display:flex; justify-content:space-between; align-items:baseline; }
+  .controls { padding:12px; display:flex; gap:8px; border-bottom:1px solid var(--line); }
+  button { flex:1; padding:9px 10px; border-radius:6px; border:1px solid var(--line); background:#1b2445;
+    color:var(--text); font-weight:700; cursor:pointer; font-size:12px; }
+  button:hover { filter:brightness(1.25); }
+  button.kill { background:#5a1320; border-color:var(--bad); color:#fff; }
+  .scores { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .score { border-radius:8px; padding:9px 10px; background:var(--panel2); border:1px solid var(--line); }
+  .score h3 { margin:0 0 6px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
+  .score.dur h3 { color:var(--dur); } .score.pln h3 { color:var(--pln); }
+  .score .big { font-size:24px; font-weight:800; }
+  .score .big small { font-size:12px; color:var(--dim); font-weight:600; }
+  .score .row { display:flex; justify-content:space-between; font-size:11.5px; color:var(--dim); }
+  .score .row b { color:var(--text); } .score .row b.bad { color:var(--bad); }
+  .tabs { display:flex; border-bottom:1px solid var(--line); }
+  .tabs button { border:0; border-radius:0; background:transparent; color:var(--dim); padding:8px; border-bottom:2px solid transparent; }
+  .tabs button.on { color:var(--text); border-bottom-color:var(--dur); }
+  .pane { overflow:auto; padding:10px 12px; flex:1; min-height:0; display:none; }
+  .pane.on { display:block; }
+  .linehdr { font-size:11px; letter-spacing:.06em; text-transform:uppercase; margin:6px 0; font-weight:800; }
+  .toy { border:1px solid var(--line); border-radius:7px; padding:7px 9px; margin-bottom:7px; background:#0b1124; }
+  .toy.bad { border-color:#6a2030; background:#1a0b12; }
+  .toy .top { display:flex; justify-content:space-between; align-items:baseline; gap:6px; }
   .toy .name { font-weight:700; }
-  .toy .serial { color:var(--dim); font-size:11px; font-family:ui-monospace, monospace; }
-  .toy .spec { font-size:12px; color:var(--dim); margin:4px 0 6px; }
-  .swatch { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:-1px; margin-right:3px; }
-  .chips { display:grid; grid-template-columns: repeat(7, 1fr); gap:3px; }
-  .chip { font-size:9px; text-align:center; padding:3px 0; border-radius:3px; background:#1a2138; color:#5d6788;
-    font-family:ui-monospace, monospace; line-height:1.2; }
+  .toy .serial { color:var(--dim); font-size:10.5px; font-family:ui-monospace, monospace; }
+  .toy .meta { font-size:11.5px; color:var(--dim); margin:3px 0 5px; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:-1px; margin-right:2px; border:1px solid #0006; }
+  .chips { display:grid; grid-template-columns: repeat(6, 1fr); gap:3px; }
+  .chip { font-size:9px; text-align:center; padding:2px 0; border-radius:3px; background:#1a2138; color:#5d6788; font-family:ui-monospace, monospace; }
   .chip.working { background:#4a3c0e; color:var(--warn); }
-  .chip.stalled { background:#4a1119; color:#fff; }
-  .chip.done { color:#06121f; font-weight:700; }
-  .toy .said { margin-top:6px; font-size:12px; color:var(--ok); }
-  #log { height:150px; overflow:auto; border-top:1px solid var(--line); padding:8px 14px;
-    font:11px/1.5 ui-monospace, monospace; color:var(--dim); }
-  #log .bad { color:var(--bad); } #log .good { color:var(--ok); } #log .info { color:#bfe3ff; }
+  .chip.stalled { background:#5a1320; color:#fff; }
+  .chip.done { color:#06121f; font-weight:800; }
+  .defect { color:#ff8090; font-size:11.5px; margin-top:3px; }
+  .okmsg { color:var(--ok); font-size:11.5px; margin-top:3px; }
+  pre { background:#060a16; border:1px solid var(--line); border-radius:6px; padding:8px; font-size:11px; white-space:pre-wrap; color:#a8d8ff; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  td, th { text-align:left; padding:4px 3px; border-bottom:1px solid var(--line); }
+  .lot { display:inline-block; margin:0 6px 6px 0; padding:5px 8px; border-radius:5px; border:1px solid var(--line); cursor:pointer; background:#141c38; font-size:11px; font-weight:700; }
+  .lot:hover { filter:brightness(1.3); }
+  .hist { padding:7px 9px; border:1px solid var(--line); border-radius:6px; margin-bottom:6px; cursor:pointer; background:#0b1124; display:flex; justify-content:space-between; }
+  .hist.on { border-color:var(--dur); }
+  #log { height:130px; overflow:auto; border-top:1px solid var(--line); padding:6px 12px; font:11px/1.5 ui-monospace, monospace; color:var(--dim); }
+  #log .bad { color:var(--bad); } #log .good { color:var(--ok); } #log .info { color:#bfe3ff; } #log .pl { color:var(--pln); }
+  .note { color:var(--dim); font-size:11.5px; margin:4px 0 10px; }
+  code { font-family: ui-monospace, monospace; }
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>🎄 Santa's Durable Workshop <span>· autonomous assembly line · every station is an agent · every toy is a durable Diagrid workflow</span></h1>
-    <div id="banner">WORKER ONLINE</div>
+    <h1>🎄 Santa's Durable Workshop</h1>
+    <div class="sub">Two identical agent assembly lines, one worker process. <b style="color:var(--dur)">Front: durable agents (Diagrid)</b> · <b style="color:var(--pln)">Back: plain agents</b>. Kill it and watch.</div>
+    <div id="banner">● WORKER ONLINE</div>
   </header>
   <div id="stage">
     <canvas id="c"></canvas>
-    <div id="overlay">drag to orbit · scroll to zoom</div>
+    <div class="cams">
+      <button data-cam="overview">Overview</button><button data-cam="durable">Durable line</button>
+      <button data-cam="plain">Plain line</button><button data-cam="firmware">Firmware</button><button data-cam="scrap">Scrap + Sleighs</button>
+    </div>
+    <div id="downOverlay"><div>☠ WORKER DOWN<small id="downText">process killed · line frozen</small></div></div>
+    <div id="hint">drag to orbit · scroll to zoom</div>
   </div>
   <aside>
     <div class="controls">
-      <button id="start">▶ Start shift (4 toys)</button>
+      <button id="start">▶ Start shift (4 letters)</button>
       <button id="kill" class="kill">☠ Kill worker</button>
     </div>
-    <div class="explain">
-      Kill the worker mid-line, ideally during <b>Firmware Flash</b>. The process really dies (<code>os._exit</code>).
-      When it restarts, Diagrid resumes every toy at the exact station it was on.
-      <b>Finished stations are never redone</b>, and the letter agent's decision is replayed, not re-made.
-      <div class="legend" id="legend"></div>
+    <div class="scores">
+      <div class="score dur"><h3>Durable agents · Diagrid</h3><div class="big" id="sd-big">–</div><div id="sd"></div></div>
+      <div class="score pln"><h3>Plain agents</h3><div class="big" id="sp-big">–</div><div id="sp"></div></div>
     </div>
-    <div id="toys"></div>
+    <div class="tabs">
+      <button data-tab="toys" class="on">Toys</button><button data-tab="recall">Recall · Neo4j</button>
+      <button data-tab="history">Run history</button><button data-tab="how">How it works</button>
+    </div>
+    <div class="pane on" id="pane-toys"></div>
+    <div class="pane" id="pane-recall">
+      <div class="note">Every physical action is written to a <b>Neo4j</b> genealogy graph (Order → Unit → Paint lot, plus every agent decision and worker boot). Pick a paint lot to recall: which children's toys used it, on which line, and have they shipped?</div>
+      <div id="lots"></div><div id="recallOut"></div>
+    </div>
+    <div class="pane" id="pane-history"><div class="note">Every shift is saved: workflow history in Diagrid, physical history in Neo4j. Click one to replay its final state.</div><div id="hist"></div></div>
+    <div class="pane" id="pane-how">
+      <div class="note">
+        <p><b style="color:var(--dur)">Durable line</b>: each toy is a <b>Diagrid workflow</b>; each station is an activity whose result is recorded. After a crash, Diagrid replays history: finished stations are skipped, the letter agent's decision is <i>replayed</i> (not re-asked), and the interrupted flash resumes with the identical image.</p>
+        <p><b style="color:var(--pln)">Plain line</b>: the same agents in ordinary threads. On restart it does what a typical app does: restarts unfinished orders, <b>re-asks the letter agent</b> (new answer, tokens paid again), grabs work-in-progress units off the floor, resumes an interrupted flash with a <b>different image (bricked)</b>, repaints over old paint (two-tone), skips flashing units that "already have firmware" (wrong child's name).</p>
+        <p>Chip colours = which worker process (boot) did that station. The letter agent's choice is simulated (random, like an LLM); swap in a real model and nothing else changes.</p>
+      </div>
+    </div>
     <div id="log"></div>
   </aside>
 </div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const STATIONS = [
-  ["letter","Letter Agent"],["chassis","Chassis Bot"],["paint","Paint Booth"],
-  ["firmware","Firmware Flash"],["qa","QA Voice Check"],["wrap","Gift Wrap"],["sleigh","Sleigh Loader"]];
-const SHORT = {letter:"LTR",chassis:"CHS",paint:"PNT",firmware:"FW",qa:"QA",wrap:"WRP",sleigh:"SLG"};
-const COLOR = { red:"#e63946", green:"#2ec46d", blue:"#3a86ff", gold:"#f4c430", purple:"#9b5de5", silver:"#c0c7d6" };
-const BOOT_PALETTE = ["#5aa9ff","#ff8ad8","#7ef0c2","#ffb86b","#c3a6ff","#f9f871"];
+const STATIONS = [["letter","Letter Agent"],["chassis","Chassis Bot"],["paint","Paint Booth"],["firmware","Firmware Flash"],
+  ["qa","QA Voice Check"],["wrap","Gift Wrap"],["sleigh","Sleigh Loader"]];
+const SIDX = Object.fromEntries(STATIONS.map(([id], i) => [id, i]));
+const SHORT = {chassis:"CHS",paint:"PNT",firmware:"FW",qa:"QA",wrap:"WRP",sleigh:"SLG"};
+const COLOR = { red:"#e63946", green:"#2ec46d", blue:"#3a86ff", gold:"#f4c430", purple:"#9b5de5", silver:"#c9d1e0" };
+const BOOT_PALETTE = ["#4fb3ff","#ff8ad8","#7ef0c2","#ffb86b","#c3a6ff","#f9f871"];
+const LINES = { durable: { z: -5.5, color: "#4fb3ff" }, plain: { z: 7.5, color: "#ff9f43" } };
 
-// ── state ──
-let shift = localStorage.getItem("shift"), toyCount = +(localStorage.getItem("toys") || 4);
-let boots = [];                 // boot ids in order seen
-let currentBoot = null, workerUp = true, downSince = 0, lastToys = {}, recoveredUntil = 0;
-const bootColor = (b) => { let i = boots.indexOf(b); if (i < 0) { boots.push(b); i = boots.length - 1; } return BOOT_PALETTE[i % BOOT_PALETTE.length]; };
+let shift = localStorage.getItem("shift2");
+let snap = null, boots = [], currentBoot = null, workerUp = true, downSince = 0, recoveredUntil = 0;
+let prevUnits = {}, highlight = new Set();
+const bootColor = (b) => { if (!b) return "#333"; let i = boots.indexOf(b); if (i < 0) { boots.push(b); i = boots.length - 1; } return BOOT_PALETTE[i % BOOT_PALETTE.length]; };
+function log(msg, cls = "") { const d = document.createElement("div"); d.className = cls; d.textContent = `${new Date().toLocaleTimeString()}  ${msg}`; $("log").prepend(d); }
 
-function log(msg, cls="") {
-  const t = new Date().toLocaleTimeString();
-  const d = document.createElement("div"); d.className = cls; d.textContent = `${t}  ${msg}`;
-  $("log").prepend(d);
-}
-
-// ── Babylon scene ──
+// ───────────────────────── Babylon scene ─────────────────────────
 const canvas = $("c");
 const engine = new BABYLON.Engine(canvas, true, { stencil: true });
 const scene = new BABYLON.Scene(engine);
-scene.clearColor = new BABYLON.Color4(0.04, 0.06, 0.12, 1);
-const cam = new BABYLON.ArcRotateCamera("cam", -Math.PI/2 + 0.35, 1.05, 34, new BABYLON.Vector3(0, 0, 0), scene);
-cam.attachControl(canvas, true); cam.lowerRadiusLimit = 12; cam.upperRadiusLimit = 70; cam.wheelPrecision = 20;
-new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0.2, 1, -0.3), scene).intensity = 0.75;
-const sun = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, 0.6), scene);
-sun.position = new BABYLON.Vector3(10, 25, -10); sun.intensity = 0.6;
-const shadows = new BABYLON.ShadowGenerator(1024, sun); shadows.useBlurExponentialShadowMap = true;
-const glow = new BABYLON.GlowLayer("glow", scene); glow.intensity = 0.7;
+scene.clearColor = new BABYLON.Color4(0.03, 0.045, 0.1, 1);
+scene.fogMode = BABYLON.Scene.FOGMODE_EXP2; scene.fogDensity = 0.008; scene.fogColor = new BABYLON.Color3(0.03, 0.045, 0.1);
+const cam = new BABYLON.ArcRotateCamera("cam", -Math.PI / 2 + 0.22, 0.88, 54, new BABYLON.Vector3(1, 0, 1), scene);
+cam.attachControl(canvas, true); cam.lowerRadiusLimit = 8; cam.upperRadiusLimit = 90; cam.wheelPrecision = 15; cam.panningSensibility = 60;
+const hemi = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0.2, 1, -0.3), scene); hemi.intensity = 0.55;
+hemi.groundColor = new BABYLON.Color3(0.1, 0.1, 0.2);
+const sun = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.35, -1, 0.45), scene);
+sun.position = new BABYLON.Vector3(15, 30, -15); sun.intensity = 0.85;
+const shadows = new BABYLON.ShadowGenerator(2048, sun); shadows.useBlurExponentialShadowMap = true; shadows.blurKernel = 16;
+const glow = new BABYLON.GlowLayer("glow", scene, { blurKernelSize: 32 }); glow.intensity = 0.35;
+const caster = (m) => { shadows.addShadowCaster(m); return m; };
 
-const mat = (name, hex, emissive) => { const m = new BABYLON.StandardMaterial(name, scene);
+const mats = {};
+function mat(hex, emissive, alpha) {
+  const key = hex + (emissive || "") + (alpha || "");
+  if (mats[key]) return mats[key];
+  const m = new BABYLON.StandardMaterial("m" + key, scene);
+  m.diffuseColor = BABYLON.Color3.FromHexString(hex);
+  if (emissive) m.emissiveColor = BABYLON.Color3.FromHexString(emissive);
+  m.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2);
+  if (alpha) m.alpha = alpha;
+  return (mats[key] = m);
+}
+const uniqMat = (hex, emissive) => { const m = new BABYLON.StandardMaterial("u" + Math.random(), scene);
   m.diffuseColor = BABYLON.Color3.FromHexString(hex); if (emissive) m.emissiveColor = BABYLON.Color3.FromHexString(emissive);
-  m.specularColor = new BABYLON.Color3(0.15,0.15,0.15); return m; };
+  m.specularColor = new BABYLON.Color3(0.25, 0.25, 0.25); return m; };
 
-const ground = BABYLON.MeshBuilder.CreateGround("g", { width: 80, height: 40 }, scene);
-ground.material = mat("gm", "#141b33"); ground.receiveShadows = true;
-
-const X0 = -18, DX = 6, xOf = (i) => X0 + i * DX, QUEUE_X = -25, DONE_X = 25;
-const belt = BABYLON.MeshBuilder.CreateBox("belt", { width: 56, height: 0.4, depth: 5 }, scene);
-belt.position.y = 0.2; belt.material = mat("bm", "#2a3150"); belt.receiveShadows = true;
-for (let i = 0; i < 28; i++) { const r = BABYLON.MeshBuilder.CreateBox("r"+i, { width: 0.12, height: 0.05, depth: 5 }, scene);
-  r.position.set(-27.5 + i*2, 0.42, 0); r.material = mat("rm"+i, "#3b4470"); }
-
-function label(text, w=4, h=1, size=64, color="#ffffff", bg="#00000000") {
+function label(text, w, h, opts = {}) {
   const plane = BABYLON.MeshBuilder.CreatePlane("lbl", { width: w, height: h }, scene);
-  const dt = new BABYLON.DynamicTexture("dt", { width: 512, height: 128 }, scene, true); dt.hasAlpha = true;
+  const W = 512, H = Math.round(512 * h / w);
+  const dt = new BABYLON.DynamicTexture("dt", { width: W, height: H }, scene, true); dt.hasAlpha = true;
   const m = new BABYLON.StandardMaterial("lm", scene); m.diffuseTexture = dt; m.emissiveColor = BABYLON.Color3.White();
   m.disableLighting = true; m.backFaceCulling = false; m.useAlphaFromDiffuseTexture = true; plane.material = m;
-  plane.setText = (t, c=color, b=bg) => { const ctx = dt.getContext(); ctx.clearRect(0,0,512,128);
-    if (b !== "#00000000") { ctx.fillStyle = b; ctx.beginPath(); ctx.roundRect(4,8,504,112,24); ctx.fill(); }
-    ctx.fillStyle = c; ctx.font = `bold ${size}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(t, 256, 66); dt.update(); };
-  plane.setText(text); return plane;
+  plane.isPickable = false; glow.addExcludedMesh(plane);
+  plane.setText = (t, fg = opts.fg || "#fff", bg = opts.bg || null, size = opts.size || Math.round(H * 0.55)) => {
+    if (plane._last === t + fg + bg) return; plane._last = t + fg + bg;
+    const ctx = dt.getContext(); ctx.clearRect(0, 0, W, H);
+    if (bg) { ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(4, 4, W - 8, H - 8, H * 0.25); ctx.fill(); }
+    ctx.fillStyle = fg; ctx.font = `bold ${size}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(t, W / 2, H / 2 + 2); dt.update(); };
+  plane.setText(text);
+  if (opts.billboard !== false) plane.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  return plane;
 }
 
-// stations: gantry + status lamp + label
-const stationMeshes = {};
-STATIONS.forEach(([id, name], i) => {
-  const x = xOf(i), frame = mat("f"+id, "#3a4266");
-  for (const z of [-2.9, 2.9]) { const p = BABYLON.MeshBuilder.CreateBox("p", { width: 0.4, height: 4.5, depth: 0.4 }, scene);
-    p.position.set(x, 2.25, z); p.material = frame; shadows.addShadowCaster(p); }
-  const beam = BABYLON.MeshBuilder.CreateBox("beam", { width: 1.2, height: 0.6, depth: 6.2 }, scene);
-  beam.position.set(x, 4.6, 0); beam.material = frame; shadows.addShadowCaster(beam);
-  const lamp = BABYLON.MeshBuilder.CreateBox("lamp", { width: 1.25, height: 0.18, depth: 6.25 }, scene);
-  lamp.position.set(x, 4.25, 0); lamp.material = mat("lamp"+id, "#222", "#1b2a40");
-  const tool = BABYLON.MeshBuilder.CreateCylinder("tool", { diameter: 0.35, height: 1.2 }, scene);
-  tool.position.set(x, 3.6, 0); tool.material = frame;
-  const l = label(name, 6, 1.5, 56); l.position.set(x, 5.8, 0); l.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-  stationMeshes[id] = { lamp, tool, x };
-});
+// floor
+const ground = BABYLON.MeshBuilder.CreateGround("g", { width: 120, height: 70 }, scene);
+const gtex = new BABYLON.DynamicTexture("gt", { width: 1024, height: 1024 }, scene);
+{ const c = gtex.getContext(); c.fillStyle = "#0e1430"; c.fillRect(0, 0, 1024, 1024); c.strokeStyle = "#18214a"; c.lineWidth = 2;
+  for (let i = 0; i <= 1024; i += 64) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 1024); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(1024, i); c.stroke(); } gtex.update(); }
+gtex.uScale = 6; gtex.vScale = 4;
+const gm = new BABYLON.StandardMaterial("gm", scene); gm.diffuseTexture = gtex; gm.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05);
+ground.material = gm; ground.receiveShadows = true;
 
-// festive bits: trees + sleigh
-for (let i = 0; i < 9; i++) { const t = BABYLON.MeshBuilder.CreateCylinder("tree", { diameterTop: 0, diameterBottom: 2.4, height: 4, tessellation: 8 }, scene);
-  t.position.set(-24 + i*6, 2, 9 + (i%2)*2); t.material = mat("tm"+i, "#145c3a"); shadows.addShadowCaster(t);
-  const star = BABYLON.MeshBuilder.CreateSphere("s", { diameter: 0.4 }, scene); star.position.set(t.position.x, 4.2, t.position.z);
-  star.material = mat("sm"+i, "#ffd34d", "#ffcc33"); }
-const sleigh = BABYLON.MeshBuilder.CreateBox("sleigh", { width: 5, height: 1.4, depth: 4.4 }, scene);
-sleigh.position.set(DONE_X + 1.5, 0.9, 0); sleigh.material = mat("sl", "#a4161a", "#300"); shadows.addShadowCaster(sleigh);
-label("SLEIGH", 4, 1, 60, "#ffd34d").position.set(DONE_X + 1.5, 2.4, -2.3);
+const X0 = -18, DX = 6, xOf = (i) => X0 + i * DX, QUEUE_X = -26, SLEIGH_X = 28;
 
-// snow
-const snow = [];
-for (let i = 0; i < 160; i++) { const s = BABYLON.MeshBuilder.CreateSphere("sn", { diameter: 0.12, segments: 2 }, scene);
-  s.material = mat("snm", "#ffffff", "#8899aa"); s.position.set((Math.random()-0.5)*70, Math.random()*20, (Math.random()-0.5)*30); snow.push(s); }
+// particle texture
+const dotTex = new BABYLON.DynamicTexture("dot", { width: 64, height: 64 }, scene);
+{ const c = dotTex.getContext(); const g = c.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64); dotTex.hasAlpha = true; dotTex.update(); }
 
-// toys
-const toyMeshes = {};
-function makeToy(key, lane) {
-  const root = new BABYLON.TransformNode("toy"+key, scene);
-  const bodyMat = mat("bmat"+key, "#7a8199");
-  const body = BABYLON.MeshBuilder.CreateBox("body", { width: 1, height: 1.1, depth: 0.8 }, scene);
-  body.parent = root; body.position.y = 1.0; body.material = bodyMat;
-  const head = BABYLON.MeshBuilder.CreateBox("head", { width: 0.8, height: 0.65, depth: 0.7 }, scene);
-  head.parent = root; head.position.y = 1.95; head.material = bodyMat;
-  const eyeMat = mat("eye"+key, "#000", "#222");
-  for (const ex of [-0.18, 0.18]) { const e = BABYLON.MeshBuilder.CreateSphere("e", { diameter: 0.16 }, scene);
-    e.parent = root; e.position.set(ex, 2.0, -0.36); e.material = eyeMat; }
-  const ant = BABYLON.MeshBuilder.CreateSphere("ant", { diameter: 0.18 }, scene); ant.parent = root; ant.position.y = 2.5;
-  ant.material = mat("ant"+key, "#333", "#111");
-  [body, head].forEach(m => shadows.addShadowCaster(m));
-  const tag = label("", 3.4, 0.85, 54, "#ffffff"); tag.parent = root; tag.position.y = 3.2; tag.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
-  const bubble = label("", 4.6, 1.15, 46, "#06121f", "#ffffff"); bubble.parent = root; bubble.position.y = 4.1;
-  bubble.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; bubble.isVisible = false;
-  root.position.set(QUEUE_X, 0.4, lane);
-  return { root, bodyMat, eyeMat, antMat: ant.material, tag, bubble, lane, targetX: QUEUE_X, painted: null };
+// belt texture (scrolls while the line runs)
+function beltTexture() { const t = new BABYLON.DynamicTexture("bt", { width: 256, height: 64 }, scene);
+  const c = t.getContext(); c.fillStyle = "#232a48"; c.fillRect(0, 0, 256, 64); c.fillStyle = "#313a64";
+  for (let i = 0; i < 256; i += 32) c.fillRect(i, 0, 10, 64); t.update(); t.uScale = 14; return t; }
+
+const lineObjs = {};
+for (const [name, L] of Object.entries(LINES)) {
+  const z = L.z;
+  const belt = BABYLON.MeshBuilder.CreateBox("belt", { width: 60, height: 0.5, depth: 5 }, scene);
+  belt.position.set(1, 0.25, z); const bm = new BABYLON.StandardMaterial("bm" + name, scene);
+  bm.diffuseTexture = beltTexture(); bm.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1); belt.material = bm; belt.receiveShadows = true;
+  for (const side of [-2.6, 2.6]) { const rail = BABYLON.MeshBuilder.CreateBox("rail", { width: 60, height: 0.25, depth: 0.2 }, scene);
+    rail.position.set(1, 0.62, z + side); rail.material = mat(L.color, name === "durable" ? "#0d3a5c" : "#5c360d"); }
+  const sign = label(name === "durable" ? "DURABLE AGENTS · Diagrid" : "PLAIN AGENTS · no durability", 13, 1.6,
+    { fg: "#fff", bg: name === "durable" ? "#0d4a7acc" : "#7a3d0dcc", billboard: false });
+  sign.position.set(QUEUE_X - 1, 3.2, z); sign.rotation.y = 0;
+  const stations = {};
+  STATIONS.forEach(([id], i) => {
+    const x = xOf(i), frame = mat("#2f3760");
+    for (const side of [-2.9, 2.9]) { const p = caster(BABYLON.MeshBuilder.CreateBox("p", { width: 0.35, height: 4.8, depth: 0.35 }, scene));
+      p.position.set(x, 2.4, z + side); p.material = frame; }
+    const beam = caster(BABYLON.MeshBuilder.CreateBox("beam", { width: 1.1, height: 0.5, depth: 6.2 }, scene)); beam.position.set(x, 4.9, z); beam.material = frame;
+    const lampMat = uniqMat("#111", "#14213a");
+    const lamp = BABYLON.MeshBuilder.CreateBox("lamp", { width: 1.15, height: 0.14, depth: 6.25 }, scene); lamp.position.set(x, 4.6, z); lamp.material = lampMat;
+    // robot arm
+    const arm = new BABYLON.TransformNode("arm", scene); arm.position.set(x - 1.6, 0.5, z + (name === "durable" ? -3.4 : 3.4));
+    const base = caster(BABYLON.MeshBuilder.CreateCylinder("ab", { diameter: 1, height: 0.6 }, scene)); base.parent = arm; base.position.y = 0.3; base.material = mat("#f4c430");
+    const shoulder = new BABYLON.TransformNode("sh", scene); shoulder.parent = arm; shoulder.position.y = 0.7;
+    const upper = caster(BABYLON.MeshBuilder.CreateBox("au", { width: 0.35, height: 2.2, depth: 0.35 }, scene)); upper.parent = shoulder; upper.position.y = 1.1; upper.material = mat("#f4c430");
+    const elbow = new BABYLON.TransformNode("el", scene); elbow.parent = shoulder; elbow.position.y = 2.2;
+    const fore = caster(BABYLON.MeshBuilder.CreateBox("af", { width: 0.28, height: 1.8, depth: 0.28 }, scene)); fore.parent = elbow; fore.position.y = 0.9; fore.material = mat("#e0b020");
+    const tool = BABYLON.MeshBuilder.CreateSphere("tool", { diameter: 0.45 }, scene); tool.parent = elbow; tool.position.y = 1.9; tool.material = uniqMat("#333", "#000");
+    shoulder.rotation.x = name === "durable" ? 0.5 : -0.5; elbow.rotation.x = name === "durable" ? 0.9 : -0.9;
+    const st = { lamp, lampMat, shoulder, elbow, tool, x, z, ps: null };
+    if (id === "paint") {
+      const ps = new BABYLON.ParticleSystem("spray", 600, scene); ps.particleTexture = dotTex;
+      ps.emitter = new BABYLON.Vector3(x, 3.4, z); ps.minEmitBox = new BABYLON.Vector3(-0.2, 0, -0.2); ps.maxEmitBox = new BABYLON.Vector3(0.2, 0, 0.2);
+      ps.direction1 = new BABYLON.Vector3(-0.6, -3, -0.6); ps.direction2 = new BABYLON.Vector3(0.6, -3, 0.6);
+      ps.minSize = 0.12; ps.maxSize = 0.3; ps.minLifeTime = 0.3; ps.maxLifeTime = 0.6; ps.emitRate = 0; ps.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD;
+      ps.start(); st.ps = ps;
+    }
+    if (id === "firmware" || id === "qa") {
+      const beamMesh = BABYLON.MeshBuilder.CreateCylinder("scan", { diameterTop: 0.3, diameterBottom: 2.4, height: 3.6, tessellation: 24 }, scene);
+      beamMesh.position.set(x, 2.6, z); beamMesh.material = uniqMat(id === "qa" ? "#3ddc84" : "#2f8cff", id === "qa" ? "#3ddc84" : "#2f8cff");
+      beamMesh.material.alpha = 0; beamMesh.isPickable = false; st.beam = beamMesh;
+    }
+    stations[id] = st;
+  });
+  // scrap bin + sleigh
+  const binZ = z + (name === "durable" ? -7.5 : 7.5);
+  const bin = new BABYLON.TransformNode("bin", scene); bin.position.set(4, 0, binZ);
+  const binMat = mat("#3a3f52");
+  [[0, 0.1, 0, 6, 0.2, 4], [0, 1, -2, 6, 2, 0.2], [0, 1, 2, 6, 2, 0.2], [-3, 1, 0, 0.2, 2, 4], [3, 1, 0, 0.2, 2, 4]].forEach(([px, py, pz, w, h, d]) => {
+    const b = caster(BABYLON.MeshBuilder.CreateBox("binw", { width: w, height: h, depth: d }, scene)); b.parent = bin; b.position.set(px, py, pz); b.material = binMat; });
+  const binLbl = label("SCRAP · 0", 4, 0.8, { fg: "#ffb3bd" }); binLbl.parent = bin; binLbl.position.y = 3;
+  const sleigh = new BABYLON.TransformNode("sleigh", scene); sleigh.position.set(SLEIGH_X, 0, z);
+  const body = caster(BABYLON.MeshBuilder.CreateBox("sb", { width: 7, height: 1.4, depth: 5 }, scene)); body.parent = sleigh; body.position.y = 1.2; body.material = mat("#a4161a", "#2a0000");
+  for (const s of [-2.2, 2.2]) { const run = BABYLON.MeshBuilder.CreateBox("run", { width: 8, height: 0.15, depth: 0.25 }, scene); run.parent = sleigh; run.position.set(0, 0.2, s); run.material = mat("#f4c430", "#403000"); }
+  const sLbl = label("SLEIGH · 0", 4, 0.8, { fg: "#ffd34d" }); sLbl.parent = sleigh; sLbl.position.y = 3.6;
+  lineObjs[name] = { belt: bm.diffuseTexture, stations, bin, binLbl, sleigh, sLbl, binZ };
+}
+// shared station signs between the lines
+STATIONS.forEach(([id, nm], i) => { const l = label(nm, 5.2, 1.1, { fg: "#dfe6ff", bg: "#141c3add" }); l.position.set(xOf(i), 6.3, 1); });
+// trees + stars + snow
+for (let i = 0; i < 12; i++) { const side = i % 2 ? -17 : 19;
+  const t = caster(BABYLON.MeshBuilder.CreateCylinder("tree", { diameterTop: 0, diameterBottom: 2.6, height: 4.2, tessellation: 9 }, scene));
+  t.position.set(-30 + i * 5.5, 2.1, side + (i % 3)); t.material = mat("#155c3b");
+  const s = BABYLON.MeshBuilder.CreateSphere("star", { diameter: 0.45 }, scene); s.position.set(t.position.x, 4.4, t.position.z); s.material = mat("#ffd34d", "#ffcc33"); }
+const snow = new BABYLON.ParticleSystem("snow", 1500, scene); snow.particleTexture = dotTex;
+snow.emitter = new BABYLON.Vector3(0, 22, 0); snow.minEmitBox = new BABYLON.Vector3(-55, 0, -35); snow.maxEmitBox = new BABYLON.Vector3(55, 0, 35);
+snow.direction1 = new BABYLON.Vector3(-0.3, -1, 0); snow.direction2 = new BABYLON.Vector3(0.3, -1, 0.2); snow.minEmitPower = 1.5; snow.maxEmitPower = 2.5;
+snow.minSize = 0.08; snow.maxSize = 0.18; snow.minLifeTime = 8; snow.maxLifeTime = 12; snow.emitRate = 120; snow.color1 = new BABYLON.Color4(1, 1, 1, 0.8); snow.color2 = new BABYLON.Color4(0.8, 0.9, 1, 0.6); snow.start();
+
+// ───────────────────────── robots ─────────────────────────
+const FACE = {
+  brave: (c) => { c.fillRect(30, 26, 22, 8); c.fillRect(76, 26, 22, 8); c.fillRect(44, 46, 40, 4); },
+  silly: (c) => { c.beginPath(); c.arc(41, 30, 9, 0, 7); c.fill(); c.fillRect(76, 29, 22, 4); c.beginPath(); c.arc(64, 44, 12, 0, Math.PI); c.fill(); },
+  curious: (c) => { c.beginPath(); c.arc(41, 30, 12, 0, 7); c.arc(87, 30, 12, 0, 7); c.fill(); c.beginPath(); c.arc(64, 50, 4, 0, 7); c.fill(); },
+  gentle: (c) => { c.lineWidth = 5; c.beginPath(); c.arc(41, 34, 9, Math.PI, 0); c.stroke(); c.beginPath(); c.arc(87, 34, 9, Math.PI, 0); c.stroke(); c.beginPath(); c.arc(64, 42, 10, 0.2, Math.PI - 0.2); c.stroke(); },
+  sporty: (c) => { c.fillRect(20, 12, 88, 6); c.beginPath(); c.arc(41, 32, 8, 0, 7); c.arc(87, 32, 8, 0, 7); c.fill(); c.fillRect(48, 46, 32, 5); },
+  sleepy: (c) => { c.fillRect(30, 32, 22, 4); c.fillRect(76, 32, 22, 4); c.font = "bold 16px sans-serif"; c.fillText("z", 104, 18); c.fillRect(56, 48, 16, 4); },
+};
+function drawFace(r, mode) {
+  const c = r.faceTex.getContext(); c.fillStyle = "#05070d"; c.fillRect(0, 0, 128, 64);
+  if (mode === "off") { r.faceTex.update(); return; }
+  if (mode === "bricked") { c.strokeStyle = "#ff2a3a"; c.lineWidth = 6;
+    for (const cx of [41, 87]) { c.beginPath(); c.moveTo(cx - 9, 22); c.lineTo(cx + 9, 40); c.moveTo(cx + 9, 22); c.lineTo(cx - 9, 40); c.stroke(); }
+    r.faceTex.update(); return; }
+  c.fillStyle = c.strokeStyle = "#5affff"; (FACE[mode] || FACE.curious)(c); r.faceTex.update();
+}
+function makeRobot(serial, line) {
+  const root = new BABYLON.TransformNode("r" + serial, scene);
+  const lower = uniqMat("#8a90a6"), upper = uniqMat("#8a90a6"), dark = mat("#2a2f40");
+  const part = (n, o, m, pos) => { const mesh = caster(BABYLON.MeshBuilder.CreateBox(n, o, scene)); mesh.parent = root; mesh.material = m; mesh.position.copyFrom(pos); return mesh; };
+  for (const lx of [-0.25, 0.25]) part("leg", { width: 0.28, height: 0.6, depth: 0.32 }, dark, new BABYLON.Vector3(lx, 0.3, 0));
+  part("lower", { width: 1.0, height: 0.55, depth: 0.75 }, lower, new BABYLON.Vector3(0, 0.88, 0));
+  part("upper", { width: 1.05, height: 0.6, depth: 0.78 }, upper, new BABYLON.Vector3(0, 1.45, 0));
+  const arms = [];
+  for (const ax of [-0.68, 0.68]) { const pivot = new BABYLON.TransformNode("ap", scene); pivot.parent = root; pivot.position.set(ax, 1.65, 0);
+    const a = caster(BABYLON.MeshBuilder.CreateCylinder("arm", { diameter: 0.2, height: 0.85 }, scene)); a.parent = pivot; a.position.y = -0.4; a.material = upper;
+    const hand = BABYLON.MeshBuilder.CreateSphere("hand", { diameter: 0.26 }, scene); hand.parent = pivot; hand.position.y = -0.86; hand.material = dark; arms.push(pivot); }
+  const headPivot = new BABYLON.TransformNode("hp", scene); headPivot.parent = root; headPivot.position.y = 1.78;
+  const head = caster(BABYLON.MeshBuilder.CreateBox("head", { width: 0.9, height: 0.62, depth: 0.7 }, scene)); head.parent = headPivot; head.position.y = 0.33; head.material = upper;
+  const faceTex = new BABYLON.DynamicTexture("face", { width: 128, height: 64 }, scene); const fm = new BABYLON.StandardMaterial("fm", scene);
+  fm.diffuseTexture = faceTex; fm.emissiveTexture = faceTex; fm.disableLighting = true;
+  const face = BABYLON.MeshBuilder.CreatePlane("face", { width: 0.76, height: 0.42 }, scene); face.parent = headPivot; face.position.set(0, 0.34, -0.36); face.material = fm;
+  const antStem = BABYLON.MeshBuilder.CreateCylinder("as", { diameter: 0.05, height: 0.35 }, scene); antStem.parent = headPivot; antStem.position.y = 0.8; antStem.material = dark;
+  const bulbMat = uniqMat("#333", "#111"); const bulb = BABYLON.MeshBuilder.CreateSphere("bulb", { diameter: 0.18 }, scene); bulb.parent = headPivot; bulb.position.y = 1.0; bulb.material = bulbMat;
+  // gift wrap ribbon frame
+  const ribbon = []; const rm = mat("#ff3355", "#550010");
+  [[1.25, 0.12, 0.9, 0, 1.2, 0], [0.12, 2.4, 0.92, 0, 1.25, 0], [1.25, 2.4, 0.12, 0, 1.25, 0]].forEach(([w, h, d, x, y, zz]) => {
+    const rb = BABYLON.MeshBuilder.CreateBox("rib", { width: w, height: h, depth: d }, scene); rb.parent = root; rb.position.set(x, y, zz); rb.material = rm; rb.isVisible = false; ribbon.push(rb); });
+  const wrapBox = BABYLON.MeshBuilder.CreateBox("wb", { width: 1.2, height: 2.4, depth: 0.88 }, scene); wrapBox.parent = root; wrapBox.position.y = 1.25;
+  wrapBox.material = uniqMat("#2ec46d"); wrapBox.material.alpha = 0.35; wrapBox.isVisible = false;
+  const tag = label("", 3.6, 0.8, { fg: "#fff" }); tag.parent = root; tag.position.y = 3.1;
+  const bubble = label("", 4.8, 1.0, { fg: "#06121f", bg: "#fff" }); bubble.parent = root; bubble.position.y = 4.0; bubble.isVisible = false;
+  const ring = BABYLON.MeshBuilder.CreateTorus("ring", { diameter: 2.2, thickness: 0.12, tessellation: 32 }, scene); ring.parent = root; ring.position.y = 0.1;
+  ring.material = uniqMat("#ff2030", "#ff2030"); ring.isVisible = false;
+  const smoke = new BABYLON.ParticleSystem("smoke", 200, scene); smoke.particleTexture = dotTex; smoke.emitter = head;
+  smoke.color1 = new BABYLON.Color4(0.5, 0.5, 0.5, 0.6); smoke.color2 = new BABYLON.Color4(1, 0.3, 0.1, 0.8); smoke.colorDead = new BABYLON.Color4(0.2, 0.2, 0.2, 0);
+  smoke.minSize = 0.2; smoke.maxSize = 0.6; smoke.minLifeTime = 0.6; smoke.maxLifeTime = 1.4; smoke.emitRate = 0; smoke.direction1 = new BABYLON.Vector3(-0.3, 1.5, -0.3); smoke.direction2 = new BABYLON.Vector3(0.3, 2.5, 0.3); smoke.start();
+  root.scaling.setAll(1.35);
+  const r = { root, lower, upper, arms, headPivot, faceTex, bulbMat, ribbon, wrapBox, tag, bubble, ring, smoke, target: new BABYLON.Vector3(QUEUE_X, 0.5, LINES[line].z), face: null, line };
+  root.position.copyFrom(r.target); drawFace(r, "off"); r.face = "off";
+  return r;
+}
+const robots = {}, envelopes = {};
+function makeEnvelope(key, line) {
+  const e = BABYLON.MeshBuilder.CreateBox("env", { width: 1.2, height: 0.08, depth: 0.8 }, scene); e.material = mat("#f3ead8", "#3a352a");
+  const seal = BABYLON.MeshBuilder.CreateCylinder("seal", { diameter: 0.25, height: 0.1 }, scene); seal.parent = e; seal.position.y = 0.06; seal.material = mat("#c1121f", "#300");
+  e.position.set(QUEUE_X, 1.2, LINES[line].z); e.target = e.position.clone(); return e;
 }
 
-const stationIndex = Object.fromEntries(STATIONS.map(([id], i) => [id, i]));
-function targetXFor(p) {
-  if (!p || p.station === "queued") return QUEUE_X;
-  if (p.station === "delivered") return DONE_X + 1.5;
-  return xOf(stationIndex[p.station]);
+// ───────────────────────── scene update from snapshot ─────────────────────────
+let busy = { durable: {}, plain: {} };
+const workingSince = {};
+function laneZ(line, idx) { return LINES[line].z + (idx - 1.5) * 1.1; }
+function updateScene() {
+  if (!snap) return;
+  busy = { durable: {}, plain: {} };
+  const seen = new Set();
+  for (const line of ["durable", "plain"]) {
+    const L = snap.lines[line], lo = lineObjs[line];
+    const orderByKey = Object.fromEntries(L.orders.map(o => [o.key, o]));
+    const ownedOrders = new Set(L.units.filter(u => !["scrapped", "bricked"].includes(u.state)).map(u => u.order_key));
+    let scrapN = 0, sleighN = 0;
+    for (const o of L.orders) { // envelopes for orders still at the letter agent
+      const k = line + o.key, need = o.status !== "delivered" && !ownedOrders.has(o.key);
+      if (need) { if (!envelopes[k]) envelopes[k] = makeEnvelope(k, line);
+        const atLetter = o.stage === "letter";
+        envelopes[k].target = new BABYLON.Vector3(atLetter ? xOf(0) : QUEUE_X, 1.2 + (atLetter ? Math.sin(performance.now() / 300 + o.idx) * 0.2 : 0), laneZ(line, o.idx));
+        if (atLetter) busy[line].letter = true; seen.add("env" + k);
+      } }
+    for (const u of L.units) {
+      seen.add(u.serial);
+      const r = robots[u.serial] || (robots[u.serial] = makeRobot(u.serial, line));
+      const o = orderByKey[u.order_key] || { idx: 0, child: u.child };
+      const colors = u.colors || [];
+      if (colors.length) { r.lower.diffuseColor = BABYLON.Color3.FromHexString(COLOR[colors[0]] || "#888");
+        r.upper.diffuseColor = BABYLON.Color3.FromHexString(COLOR[colors[colors.length - 1]] || "#888"); }
+      const bad = (u.defects || []).length > 0;
+      let face = "off";
+      if (u.state === "bricked") face = "bricked";
+      else if (u.flash === "ok") face = u.fw_personality || "curious";
+      else if (u.flash === "started") face = "curious";
+      if (face !== r.face) { drawFace(r, face); r.face = face; }
+      r.bulbMat.emissiveColor = BABYLON.Color3.FromHexString(u.state === "bricked" ? "#ff2030" : u.flash === "ok" ? "#3dff8a" : "#111");
+      r.smoke.emitRate = u.state === "bricked" ? 60 : 0;
+      r.headPivot.rotation.z = u.state === "bricked" ? 0.45 : 0;
+      const wrapped = u.boots && (u.boots.wrap || u.station === "sleigh" || u.state === "shipped");
+      r.ribbon.forEach(m => m.isVisible = !!wrapped); r.wrapBox.isVisible = !!wrapped;
+      if (wrapped) r.wrapBox.material.diffuseColor = BABYLON.Color3.FromHexString(bad ? "#ff4d5e" : "#2ec46d");
+      r.tag.setText(u.child || o.child, line === "durable" ? "#bfe3ff" : "#ffd9b0");
+      const said = u.fw_child && (u.boots && (u.boots.qa || u.state === "shipped"));
+      const showBubble = said && (u.state !== "shipped" || u.fw_child !== (u.child || o.child) || highlight.has(u.serial));
+      if (showBubble) { const wrong = u.fw_child !== (u.child || o.child);
+        r.bubble.setText(`"Hi ${u.fw_child}!" ${wrong ? "✗" : "✓"}`, wrong ? "#fff" : "#06121f", wrong ? "#d62839" : "#e9fff1"); r.bubble.isVisible = true; }
+      else r.bubble.isVisible = false;
+      r.ring.isVisible = highlight.has(u.serial);
+      // position
+      let p;
+      if (u.state === "scrapped" || u.state === "bricked") { const k = scrapN++;
+        p = new BABYLON.Vector3(4 - 2 + (k % 3) * 1.6, 0.25 + Math.floor(k / 3) * 0.3, lo.binZ + ((k % 2) ? 0.7 : -0.7)); }
+      else if (u.state === "shipped") { const k = sleighN++;
+        p = new BABYLON.Vector3(SLEIGH_X - 2.6 + (k % 4) * 1.75, 1.9 + Math.floor(k / 8) * 3.2, LINES[line].z + ((Math.floor(k / 4) % 2) ? 1.3 : -1.3)); }
+      else { const si = SIDX[u.station] ?? 1; p = new BABYLON.Vector3(xOf(si), 0.5, laneZ(line, o.idx));
+        if (u.state === "working") { busy[line][u.station] = u.station === "paint" ? (colors[colors.length - 1] || "red") : true;
+          const wk = u.serial + u.station; if (!workingSince[wk]) workingSince[wk] = performance.now(); } }
+      r.target = p;
+      // log diffs
+      const prev = prevUnits[u.serial];
+      if (prev) {
+        if (prev.state !== u.state && u.state === "bricked") log(`${line}: ${u.serial} BRICKED (${(u.defects || [])[0] || ""})`, "bad");
+        if (prev.state !== u.state && u.state === "scrapped") log(`${line}: ${u.serial} scrapped (orphaned WIP)`, "bad");
+        if (prev.state !== u.state && u.state === "shipped") log(`${line}: ${u.child}'s robot shipped${bad ? " WITH DEFECTS: " + u.defects.join("; ") : " ✓"}`, bad ? "bad" : (line === "durable" ? "good" : "pl"));
+        if (prev.child !== u.child) log(`${line}: unit ${u.serial} grabbed off the floor for ${u.child}'s order (was ${prev.child}'s)`, "pl");
+        if ((prev.colors || []).length < colors.length && colors.length > 1) log(`${line}: ${u.serial} repainted ${colors.join(" → ")}`, "pl");
+      } else if (Object.keys(prevUnits).length) log(`${line}: new unit ${u.serial} for ${u.child}`, line === "plain" ? "pl" : "");
+      prevUnits[u.serial] = JSON.parse(JSON.stringify(u));
+    }
+    lo.binLbl.setText(`SCRAP · ${scrapN}`, scrapN ? "#ff8090" : "#8a94b3");
+    lo.sLbl.setText(`SLEIGH · ${sleighN}`, "#ffd34d");
+  }
+  for (const k of Object.keys(robots)) if (!seen.has(k)) { robots[k].root.dispose(); robots[k].smoke.dispose(); delete robots[k]; }
+  for (const k of Object.keys(envelopes)) if (!seen.has("env" + k)) { envelopes[k].dispose(); delete envelopes[k]; }
 }
 
-let t0 = performance.now();
+// camera presets
+const CAMS = { overview: [-Math.PI / 2 + 0.22, 0.88, 54, new BABYLON.Vector3(2, 0, 1)], durable: [-Math.PI / 2 + 0.1, 1.1, 26, new BABYLON.Vector3(-2, 1, -5.5)],
+  plain: [-Math.PI / 2 + 0.1, 0.9, 30, new BABYLON.Vector3(-2, 1, 7.5)], firmware: [-Math.PI / 2 + 0.55, 1.05, 18, new BABYLON.Vector3(0, 1.5, 1)],
+  scrap: [-Math.PI / 2 - 0.6, 0.9, 34, new BABYLON.Vector3(14, 0, 1)] };
+let camGoal = null;
+document.querySelectorAll("[data-cam]").forEach(b => b.onclick = () => camGoal = CAMS[b.dataset.cam]);
+
+const T0 = performance.now();
 scene.registerBeforeRender(() => {
-  const dt = engine.getDeltaTime() / 1000, t = (performance.now() - t0) / 1000;
-  for (const s of snow) { s.position.y -= dt * 1.2; if (s.position.y < 0) s.position.y = 20; }
-  for (const k in toyMeshes) { const m = toyMeshes[k];
-    const dx = m.targetX - m.root.position.x; m.root.position.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 7);
-    m.root.position.y = 0.4 + (Math.abs(dx) > 0.05 ? Math.abs(Math.sin(t*10))*0.08 : 0); }
-  // station lamps
-  for (const id in stationMeshes) { const s = stationMeshes[id];
-    const busy = Object.values(lastToys).some(x => x.progress && x.progress.station === id && x.progress.state === "working");
-    const c = !workerUp && busy ? "#ff2030" : busy ? (id === "firmware" ? "#2f8cff" : "#ffb020") : "#1b2a40";
-    const pulse = busy ? (0.6 + 0.4*Math.sin(t*(workerUp?8:16))) : 1;
-    s.lamp.material.emissiveColor = BABYLON.Color3.FromHexString(c).scale(pulse);
-    s.tool.position.y = 3.6 - (busy && workerUp ? Math.abs(Math.sin(t*4))*0.7 : 0); }
+  const dt = Math.min(engine.getDeltaTime() / 1000, 0.1), t = (performance.now() - T0) / 1000;
+  if (camGoal) { const k = Math.min(1, dt * 2.5); cam.alpha += (camGoal[0] - cam.alpha) * k; cam.beta += (camGoal[1] - cam.beta) * k; cam.radius += (camGoal[2] - cam.radius) * k;
+    cam.target = BABYLON.Vector3.Lerp(cam.target, camGoal[3], k); if (Math.abs(camGoal[2] - cam.radius) < 0.05) camGoal = null; }
+  for (const k in robots) { const r = robots[k]; const d = r.target.subtract(r.root.position); const dist = d.length();
+    if (workerUp && dist > 0.02) { const step = Math.min(dist, dt * (dist > 8 ? 14 : 7)); r.root.position.addInPlace(d.scale(step / dist)); }
+    const walking = workerUp && dist > 0.1;
+    r.arms[0].rotation.x = walking ? Math.sin(t * 10) * 0.6 : 0; r.arms[1].rotation.x = walking ? -Math.sin(t * 10) * 0.6 : 0;
+    r.root.position.y = r.target.y + (walking ? Math.abs(Math.sin(t * 10)) * 0.08 : 0);
+    if (r.ring.isVisible) r.ring.scaling.setAll(1 + Math.sin(t * 6) * 0.12); }
+  for (const k in envelopes) { const e = envelopes[k]; if (workerUp) e.position = BABYLON.Vector3.Lerp(e.position, e.target, Math.min(1, dt * 4)); e.rotation.y += dt * 1.5; }
+  for (const line of ["durable", "plain"]) { const lo = lineObjs[line];
+    if (workerUp) lo.belt.uOffset -= dt * 0.25;
+    for (const [id] of STATIONS) { const s = lo.stations[id]; const b = busy[line][id];
+      const col = !workerUp && b ? "#ff2030" : b ? (id === "firmware" ? "#2f8cff" : id === "qa" ? "#3ddc84" : id === "paint" ? (COLOR[b] || "#ffb020") : "#ffb020") : "#14213a";
+      const pulse = b ? 0.55 + 0.45 * Math.sin(t * (workerUp ? 7 : 18)) : 1;
+      s.lampMat.emissiveColor = BABYLON.Color3.FromHexString(col).scale(b ? pulse * 0.7 : 1);
+      const sign = line === "durable" ? 1 : -1;
+      if (b && workerUp) { s.shoulder.rotation.x = sign * (0.5 + Math.sin(t * 3 + s.x) * 0.25); s.elbow.rotation.x = sign * (0.9 + Math.sin(t * 4.3 + s.x) * 0.35);
+        s.arm_y = (s.arm_y || 0) + dt; s.shoulder.rotation.y = Math.sin(t * 1.7 + s.x) * 0.5; }
+      s.tool.material.emissiveColor = BABYLON.Color3.FromHexString(b && workerUp ? (id === "firmware" ? "#2f8cff" : id === "paint" ? (COLOR[b] || "#fff") : "#ffcc33") : "#000");
+      if (s.ps) { s.ps.emitter = new BABYLON.Vector3(s.x, 3.4, s.z); s.ps.emitRate = b && workerUp ? 400 : 0;
+        if (b && COLOR[b]) { const c = BABYLON.Color3.FromHexString(COLOR[b]); s.ps.color1 = new BABYLON.Color4(c.r, c.g, c.b, 1); s.ps.color2 = new BABYLON.Color4(c.r, c.g, c.b, 0.6); } }
+      if (s.beam) s.beam.material.alpha = b ? (workerUp ? 0.12 + 0.1 * Math.sin(t * 8) : 0.25) : 0;
+    } }
 });
 engine.runRenderLoop(() => scene.render());
 addEventListener("resize", () => engine.resize());
 
-// ── UI ──
-function renderLegend() {
-  $("legend").innerHTML = boots.map((b, i) =>
-    `<span><i style="background:${bootColor(b)}"></i>work done by worker #${i+1} <code>${b}</code></span>`).join("") ||
-    "<span>chip colours = which worker process did that station</span>";
+// ───────────────────────── panel ─────────────────────────
+function scoreHtml(s, line) {
+  const total = s.orders || 0, cost = (s.agent_calls * 0.04).toFixed(2);
+  return `<div class="row"><span>⚠ shipped with defects</span><b class="${s.delivered_bad ? "bad" : ""}">${s.delivered_bad}</b></div>
+    <div class="row"><span>🗑 units scrapped</span><b class="${s.scrapped ? "bad" : ""}">${s.scrapped}</b></div>
+    <div class="row"><span>🔧 units built</span><b>${s.units_built}</b></div>
+    <div class="row"><span>🧠 agent calls (re-asked)</span><b class="${s.wasted_calls ? "bad" : ""}">${s.agent_calls} (${s.wasted_calls})</b></div>
+    <div class="row"><span>🎨 repaints</span><b class="${s.repaints ? "bad" : ""}">${s.repaints}</b></div>
+    <div class="row"><span>💸 sim. LLM cost</span><b>$${cost}</b></div>`;
 }
-
-function renderToys(toys) {
-  $("toys").innerHTML = toys.map((t) => {
-    const p = t.progress; if (!p) return `<div class="toy"><div class="serial">${t.id} · ${t.runtime || "pending"}</div></div>`;
-    const spec = p.spec ? `<span class="swatch" style="background:${COLOR[p.spec.color]}"></span>${p.spec.color} · ${p.spec.personality}` : "awaiting letter agent…";
-    const chips = STATIONS.map(([id]) => {
-      const d = p.done[id];
-      if (d) return `<div class="chip done" style="background:${bootColor(d.boot)}" title="done by boot ${d.boot}">${SHORT[id]}</div>`;
-      if (p.station === id) return `<div class="chip ${workerUp ? "working" : "stalled"}">${SHORT[id]}</div>`;
-      return `<div class="chip">${SHORT[id]}</div>`;
-    }).join("");
-    const fw = p.done.firmware ? ` · <code>${p.done.firmware.image}</code>` : "";
-    const said = p.done.qa ? `<div class="said">🔊 "${p.done.qa.said}" ${p.done.qa.pass ? "✓ QA pass" : "✗"}</div>` : "";
-    const where = p.state === "done" ? "🛷 on the sleigh" : p.station === "queued" ? "queued" :
-      (workerUp ? "at " : "STALLED at ") + p.station;
-    return `<div class="toy"><div class="top"><span class="name">${p.child}'s robot</span><span class="serial">${p.serial}</span></div>
-      <div class="spec">${spec}${fw} · <b>${where}</b></div><div class="chips">${chips}</div>${said}</div>`;
-  }).join("");
+function renderPanel() {
+  if (!snap) return;
+  for (const [line, id] of [["durable", "sd"], ["plain", "sp"]]) { const s = snap.lines[line].score;
+    $(id + "-big").innerHTML = `${s.delivered_ok}<small> / ${s.orders} correct</small>`; $(id).innerHTML = scoreHtml(s, line); }
+  let html = "";
+  for (const line of ["durable", "plain"]) {
+    const L = snap.lines[line];
+    html += `<div class="linehdr" style="color:${LINES[line].color}">${line === "durable" ? "Durable agents · Diagrid" : "Plain agents"}</div>`;
+    const decisions = Object.fromEntries(L.orders.map(o => [o.key, o.decisions.filter(d => d.color)]));
+    for (const u of L.units) {
+      const bad = (u.defects || []).length, colors = u.colors || [];
+      const chips = ["chassis", "paint", "firmware", "qa", "wrap", "sleigh"].map(st => {
+        const b = u.boots && u.boots[st];
+        if (b) return `<div class="chip done" style="background:${bootColor(b)}" title="done by worker ${b}">${SHORT[st]}</div>`;
+        if (u.station === st && u.state === "working") return `<div class="chip ${workerUp ? "working" : "stalled"}">${SHORT[st]}</div>`;
+        return `<div class="chip">${SHORT[st]}</div>`; }).join("");
+      const ds = decisions[u.order_key] || [];
+      const dtxt = ds.length ? ds.map(d => `<span class="sw" style="background:${COLOR[d.color]}"></span>${d.color}/${d.personality}`).join(" → ") : "awaiting letter agent";
+      const paint = colors.length ? colors.map(c => `<span class="sw" style="background:${COLOR[c]}"></span>`).join("") : "unpainted";
+      const state = u.state === "shipped" ? "🛷 shipped" : u.state === "bricked" ? "💀 bricked" : u.state === "scrapped" ? "🗑 scrapped" : `${workerUp ? "at" : "STALLED at"} ${u.station}`;
+      html += `<div class="toy ${bad || ["bricked", "scrapped"].includes(u.state) ? "bad" : ""}"><div class="top"><span class="name">${u.child}'s robot</span><span class="serial">${u.serial}</span></div>
+        <div class="meta">agent decision${ds.length > 1 ? "s" : ""}: ${dtxt} · paint ${paint} · fw ${u.fw_child ? "“Hi " + u.fw_child + "!”" : "–"} · <b>${state}</b></div>
+        <div class="chips">${chips}</div>
+        ${bad ? u.defects.map(d => `<div class="defect">✗ ${d}</div>`).join("") : u.state === "shipped" ? `<div class="okmsg">✓ correct toy delivered</div>` : ""}</div>`;
+    }
+  }
+  $("pane-toys").innerHTML = html || "<div class='note'>Press ▶ Start shift.</div>";
+  $("lots").innerHTML = (snap.lots || []).map(l => `<span class="lot" data-lot="${l.id}" style="border-color:${COLOR[l.color]}"><span class="sw" style="background:${COLOR[l.color]}"></span>${l.id} · ${l.units}</span>`).join("") || "<div class='note'>No paint lots yet.</div>";
+  document.querySelectorAll(".lot").forEach(el => el.onclick = () => doRecall(el.dataset.lot));
 }
-
-function updateScene(toys) {
-  toys.forEach((t, i) => {
-    const p = t.progress; if (!p) return;
-    const key = t.id;
-    if (!toyMeshes[key]) toyMeshes[key] = makeToy(key, (i - (toys.length-1)/2) * 1.1);
-    const m = toyMeshes[key];
-    m.targetX = targetXFor(p);
-    m.tag.setText(p.child);
-    if (p.done.paint && m.painted !== p.spec.color) { m.painted = p.spec.color; m.bodyMat.diffuseColor = BABYLON.Color3.FromHexString(COLOR[p.spec.color]); }
-    if (p.done.firmware) { m.eyeMat.emissiveColor = BABYLON.Color3.FromHexString("#5affff"); m.antMat.emissiveColor = BABYLON.Color3.FromHexString("#ff3355"); }
-    if (p.done.qa && !m.bubble.isVisible) { m.bubble.setText(`Hi ${p.child}!`, "#06121f", "#ffffff"); m.bubble.isVisible = true; }
-  });
+async function doRecall(lot) {
+  const r = await (await fetch(`/api/recall?lot=${encodeURIComponent(lot)}`)).json();
+  highlight = new Set(r.units.map(u => u.serial));
+  $("recallOut").innerHTML = `<div class="note">⚠ Recall <b>${lot}</b>: ${r.units.length} unit(s) affected (ringed in red in 3D).</div>
+    <pre>${r.cypher.replace(/</g, "&lt;")}</pre>
+    <table><tr><th>child</th><th>line</th><th>unit</th><th>status</th></tr>${r.units.map(u => `<tr><td>${u.child}</td><td style="color:${LINES[u.line].color}">${u.line}</td><td><code>${u.serial}</code></td><td>${u.state === "shipped" ? "🛷 on the sleigh: intercept!" : u.state}</td></tr>`).join("")}</table>`;
+  log(`Neo4j recall for ${lot}: ${r.units.length} unit(s)`, "info");
 }
-
-function diffLog(toys) {
-  for (const t of toys) { const p = t.progress; if (!p) continue;
-    const prev = lastToys[t.id] && lastToys[t.id].progress;
-    for (const [id] of STATIONS) { const d = p.done[id];
-      if (d && !(prev && prev.done[id])) {
-        let extra = id === "letter" ? ` → decided ${p.spec.color}/${p.spec.personality}` : id === "firmware" ? ` → ${d.image}` : "";
-        log(`${p.child}: ${id} done by worker ${d.boot}${extra}`, d.boot === currentBoot && boots.length > 1 ? "info" : ""); } } }
-  lastToys = Object.fromEntries(toys.map(t => [t.id, t]));
+async function loadHistory() {
+  const r = await (await fetch("/api/shifts")).json();
+  $("hist").innerHTML = r.shifts.map(s => `<div class="hist ${s.id === shift ? "on" : ""}" data-shift="${s.id}"><span><b>${s.id}</b> · ${new Date(s.started * 1000).toLocaleTimeString()}</span><span>${s.delivered}/${s.orders} orders delivered</span></div>`).join("") || "<div class='note'>No shifts yet.</div>";
+  document.querySelectorAll(".hist").forEach(el => el.onclick = () => { setShift(el.dataset.shift); log(`Replaying saved shift ${el.dataset.shift}`, "info"); loadHistory(); });
 }
+function setShift(s) { shift = s; localStorage.setItem("shift2", s); for (const k in robots) { robots[k].root.dispose(); robots[k].smoke.dispose(); delete robots[k]; }
+  for (const k in envelopes) { envelopes[k].dispose(); delete envelopes[k]; } prevUnits = {}; highlight = new Set(); snap = null; $("recallOut").innerHTML = ""; }
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + b.dataset.tab));
+  if (b.dataset.tab === "history") loadHistory(); });
 
 function setBanner() {
-  const b = $("banner");
-  if (!workerUp) { b.className = "down"; b.textContent = `☠ WORKER DOWN · ${Math.round((Date.now()-downSince)/1000)}s · line frozen, state safe in Diagrid`; }
-  else if (Date.now() < recoveredUntil) { b.className = "recovered"; b.textContent = `♻ RECOVERED · new worker ${currentBoot} resumed the line exactly where it stopped`; }
-  else { b.className = ""; b.textContent = `● WORKER ONLINE · boot ${currentBoot || "…"}`; }
+  const b = $("banner"), ov = $("downOverlay");
+  if (!workerUp) { const s = Math.round((Date.now() - downSince) / 1000);
+    b.className = "down"; b.textContent = `☠ WORKER DOWN · ${s}s`; ov.style.display = "flex";
+    $("downText").textContent = `process ${currentBoot || ""} killed · ${s}s · both lines frozen · waiting for restart`; }
+  else { ov.style.display = "none";
+    if (Date.now() < recoveredUntil) { b.className = "recovered"; b.textContent = `♻ RECOVERED · new worker ${currentBoot} · Diagrid resumed the durable line exactly where it stopped`; }
+    else { b.className = ""; b.textContent = `● WORKER ONLINE · boot ${currentBoot || "…"}`; } }
 }
 
+let polling = false;
 async function poll() {
+  if (polling) return; polling = true;
   try {
     const h = await (await fetch("/api/health", { cache: "no-store" })).json();
-    if (currentBoot && h.boot !== currentBoot) {
-      log(`Worker restarted: ${currentBoot} → ${h.boot}. Diagrid is replaying workflow history…`, "good");
-      recoveredUntil = Date.now() + 12000;
-    }
-    if (!workerUp) log(`Worker back online after ${Math.round((Date.now()-downSince)/1000)}s`, "good");
+    if (currentBoot && h.boot !== currentBoot) { log(`♻ Worker restarted: ${currentBoot} → ${h.boot}. Diagrid replays history; plain line restarts its orders`, "good"); recoveredUntil = Date.now() + 14000; }
+    if (!workerUp) log(`Worker back online after ${Math.round((Date.now() - downSince) / 1000)}s`, "good");
     workerUp = true; currentBoot = h.boot; bootColor(h.boot);
-    if (shift) {
-      const s = await (await fetch(`/api/shift/${shift}?toys=${toyCount}`, { cache: "no-store" })).json();
-      diffLog(s.toys); updateScene(s.toys); renderToys(s.toys);
-    }
+    if (shift) { snap = await (await fetch(`/api/shift/${shift}`, { cache: "no-store" })).json(); updateScene(); renderPanel(); }
   } catch (e) {
-    if (workerUp) { downSince = Date.now(); log("Worker unreachable: process is dead. Waiting for restart…", "bad"); }
-    workerUp = false;
-    renderToys(Object.values(lastToys));
+    if (workerUp) { downSince = Date.now(); log("☠ Worker unreachable: the process is dead. Both lines frozen.", "bad"); }
+    workerUp = false; renderPanel();
   }
-  renderLegend(); setBanner();
+  setBanner(); polling = false;
 }
-setInterval(poll, 800); poll();
+setInterval(poll, 900); setInterval(setBanner, 250); poll();
 
 $("start").onclick = async () => {
-  for (const k in toyMeshes) { toyMeshes[k].root.dispose(); delete toyMeshes[k]; }
-  lastToys = {};
   const r = await (await fetch("/api/shift", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ toys: 4 }) })).json();
-  shift = r.shift; toyCount = r.toys; localStorage.setItem("shift", shift); localStorage.setItem("toys", toyCount);
-  log(`Shift ${shift} started: ${toyCount} letters → ${toyCount} durable workflows`, "info");
+  setShift(r.shift); log(`▶ Shift ${r.shift}: ${r.toys} letters → ${r.toys} durable workflows + ${r.toys} plain agent threads`, "info"); camGoal = CAMS.overview;
 };
 $("kill").onclick = async () => {
   log(`☠ Kill requested for worker ${currentBoot}`, "bad");
