@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Santa's Durable Workshop · Control Room</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<style>
+  :root { --bg:#0b1020; --panel:#11172b; --line:#243055; --text:#e8ecf8; --dim:#8a94b3;
+          --ok:#3ddc84; --warn:#ffc53d; --bad:#ff4d5e; --a:#5aa9ff; --b:#ff8ad8; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font:14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  #app { display:grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr; height:100%; }
+  header { grid-column: 1 / 3; display:flex; align-items:center; gap:16px; padding:10px 16px;
+    border-bottom:1px solid var(--line); background:#0d1326; }
+  header h1 { font-size:16px; margin:0; letter-spacing:.02em; }
+  header h1 span { color:var(--dim); font-weight:400; }
+  #banner { margin-left:auto; padding:6px 12px; border-radius:6px; font-weight:600; font-size:13px;
+    background:#1a2a1f; color:var(--ok); border:1px solid #2b5a3a; transition:all .2s; }
+  #banner.down { background:#3a1218; color:#fff; border-color:var(--bad); animation: pulse 0.8s infinite; }
+  #banner.recovered { background:#10304a; color:#bfe3ff; border-color:var(--a); }
+  @keyframes pulse { 50% { background:#6a1420; } }
+  canvas { width:100%; height:100%; display:block; outline:none; }
+  #stage { position:relative; }
+  #overlay { position:absolute; left:16px; bottom:14px; color:var(--dim); font-size:12px; pointer-events:none; }
+  aside { border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
+  .controls { padding:14px; display:flex; gap:8px; border-bottom:1px solid var(--line); }
+  button { flex:1; padding:10px 12px; border-radius:6px; border:1px solid var(--line); background:#1b2445;
+    color:var(--text); font-weight:600; cursor:pointer; font-size:13px; }
+  button:hover { filter:brightness(1.2); }
+  button.kill { background:#4a1119; border-color:var(--bad); color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  .explain { padding:10px 14px; font-size:12px; color:var(--dim); border-bottom:1px solid var(--line); }
+  .explain b { color:var(--text); }
+  .legend { display:flex; gap:10px; margin-top:6px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  #toys { overflow:auto; padding:10px 14px; flex:1; min-height:0; }
+  .toy { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; background:#0e1429; }
+  .toy .top { display:flex; justify-content:space-between; align-items:baseline; }
+  .toy .name { font-weight:700; }
+  .toy .serial { color:var(--dim); font-size:11px; font-family:ui-monospace, monospace; }
+  .toy .spec { font-size:12px; color:var(--dim); margin:4px 0 6px; }
+  .swatch { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:-1px; margin-right:3px; }
+  .chips { display:grid; grid-template-columns: repeat(7, 1fr); gap:3px; }
+  .chip { font-size:9px; text-align:center; padding:3px 0; border-radius:3px; background:#1a2138; color:#5d6788;
+    font-family:ui-monospace, monospace; line-height:1.2; }
+  .chip.working { background:#4a3c0e; color:var(--warn); }
+  .chip.stalled { background:#4a1119; color:#fff; }
+  .chip.done { color:#06121f; font-weight:700; }
+  .toy .said { margin-top:6px; font-size:12px; color:var(--ok); }
+  #log { height:150px; overflow:auto; border-top:1px solid var(--line); padding:8px 14px;
+    font:11px/1.5 ui-monospace, monospace; color:var(--dim); }
+  #log .bad { color:var(--bad); } #log .good { color:var(--ok); } #log .info { color:#bfe3ff; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🎄 Santa's Durable Workshop <span>· autonomous assembly line · every station is an agent · every toy is a durable Diagrid workflow</span></h1>
+    <div id="banner">WORKER ONLINE</div>
+  </header>
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="overlay">drag to orbit · scroll to zoom</div>
+  </div>
+  <aside>
+    <div class="controls">
+      <button id="start">▶ Start shift (4 toys)</button>
+      <button id="kill" class="kill">☠ Kill worker</button>
+    </div>
+    <div class="explain">
+      Kill the worker mid-line, ideally during <b>Firmware Flash</b>. The process really dies (<code>os._exit</code>).
+      When it restarts, Diagrid resumes every toy at the exact station it was on.
+      <b>Finished stations are never redone</b>, and the letter agent's decision is replayed, not re-made.
+      <div class="legend" id="legend"></div>
+    </div>
+    <div id="toys"></div>
+    <div id="log"></div>
+  </aside>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const STATIONS = [
+  ["letter","Letter Agent"],["chassis","Chassis Bot"],["paint","Paint Booth"],
+  ["firmware","Firmware Flash"],["qa","QA Voice Check"],["wrap","Gift Wrap"],["sleigh","Sleigh Loader"]];
+const SHORT = {letter:"LTR",chassis:"CHS",paint:"PNT",firmware:"FW",qa:"QA",wrap:"WRP",sleigh:"SLG"};
+const COLOR = { red:"#e63946", green:"#2ec46d", blue:"#3a86ff", gold:"#f4c430", purple:"#9b5de5", silver:"#c0c7d6" };
+const BOOT_PALETTE = ["#5aa9ff","#ff8ad8","#7ef0c2","#ffb86b","#c3a6ff","#f9f871"];
+
+// ── state ──
+let shift = localStorage.getItem("shift"), toyCount = +(localStorage.getItem("toys") || 4);
+let boots = [];                 // boot ids in order seen
+let currentBoot = null, workerUp = true, downSince = 0, lastToys = {}, recoveredUntil = 0;
+const bootColor = (b) => { let i = boots.indexOf(b); if (i < 0) { boots.push(b); i = boots.length - 1; } return BOOT_PALETTE[i % BOOT_PALETTE.length]; };
+
+function log(msg, cls="") {
+  const t = new Date().toLocaleTimeString();
+  const d = document.createElement("div"); d.className = cls; d.textContent = `${t}  ${msg}`;
+  $("log").prepend(d);
+}
+
+// ── Babylon scene ──
+const canvas = $("c");
+const engine = new BABYLON.Engine(canvas, true, { stencil: true });
+const scene = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.04, 0.06, 0.12, 1);
+const cam = new BABYLON.ArcRotateCamera("cam", -Math.PI/2 + 0.35, 1.05, 34, new BABYLON.Vector3(0, 0, 0), scene);
+cam.attachControl(canvas, true); cam.lowerRadiusLimit = 12; cam.upperRadiusLimit = 70; cam.wheelPrecision = 20;
+new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0.2, 1, -0.3), scene).intensity = 0.75;
+const sun = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, 0.6), scene);
+sun.position = new BABYLON.Vector3(10, 25, -10); sun.intensity = 0.6;
+const shadows = new BABYLON.ShadowGenerator(1024, sun); shadows.useBlurExponentialShadowMap = true;
+const glow = new BABYLON.GlowLayer("glow", scene); glow.intensity = 0.7;
+
+const mat = (name, hex, emissive) => { const m = new BABYLON.StandardMaterial(name, scene);
+  m.diffuseColor = BABYLON.Color3.FromHexString(hex); if (emissive) m.emissiveColor = BABYLON.Color3.FromHexString(emissive);
+  m.specularColor = new BABYLON.Color3(0.15,0.15,0.15); return m; };
+
+const ground = BABYLON.MeshBuilder.CreateGround("g", { width: 80, height: 40 }, scene);
+ground.material = mat("gm", "#141b33"); ground.receiveShadows = true;
+
+const X0 = -18, DX = 6, xOf = (i) => X0 + i * DX, QUEUE_X = -25, DONE_X = 25;
+const belt = BABYLON.MeshBuilder.CreateBox("belt", { width: 56, height: 0.4, depth: 5 }, scene);
+belt.position.y = 0.2; belt.material = mat("bm", "#2a3150"); belt.receiveShadows = true;
+for (let i = 0; i < 28; i++) { const r = BABYLON.MeshBuilder.CreateBox("r"+i, { width: 0.12, height: 0.05, depth: 5 }, scene);
+  r.position.set(-27.5 + i*2, 0.42, 0); r.material = mat("rm"+i, "#3b4470"); }
+
+function label(text, w=4, h=1, size=64, color="#ffffff", bg="#00000000") {
+  const plane = BABYLON.MeshBuilder.CreatePlane("lbl", { width: w, height: h }, scene);
+  const dt = new BABYLON.DynamicTexture("dt", { width: 512, height: 128 }, scene, true); dt.hasAlpha = true;
+  const m = new BABYLON.StandardMaterial("lm", scene); m.diffuseTexture = dt; m.emissiveColor = BABYLON.Color3.White();
+  m.disableLighting = true; m.backFaceCulling = false; m.useAlphaFromDiffuseTexture = true; plane.material = m;
+  plane.setText = (t, c=color, b=bg) => { const ctx = dt.getContext(); ctx.clearRect(0,0,512,128);
+    if (b !== "#00000000") { ctx.fillStyle = b; ctx.beginPath(); ctx.roundRect(4,8,504,112,24); ctx.fill(); }
+    ctx.fillStyle = c; ctx.font = `bold ${size}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(t, 256, 66); dt.update(); };
+  plane.setText(text); return plane;
+}
+
+// stations: gantry + status lamp + label
+const stationMeshes = {};
+STATIONS.forEach(([id, name], i) => {
+  const x = xOf(i), frame = mat("f"+id, "#3a4266");
+  for (const z of [-2.9, 2.9]) { const p = BABYLON.MeshBuilder.CreateBox("p", { width: 0.4, height: 4.5, depth: 0.4 }, scene);
+    p.position.set(x, 2.25, z); p.material = frame; shadows.addShadowCaster(p); }
+  const beam = BABYLON.MeshBuilder.CreateBox("beam", { width: 1.2, height: 0.6, depth: 6.2 }, scene);
+  beam.position.set(x, 4.6, 0); beam.material = frame; shadows.addShadowCaster(beam);
+  const lamp = BABYLON.MeshBuilder.CreateBox("lamp", { width: 1.25, height: 0.18, depth: 6.25 }, scene);
+  lamp.position.set(x, 4.25, 0); lamp.material = mat("lamp"+id, "#222", "#1b2a40");
+  const tool = BABYLON.MeshBuilder.CreateCylinder("tool", { diameter: 0.35, height: 1.2 }, scene);
+  tool.position.set(x, 3.6, 0); tool.material = frame;
+  const l = label(name, 6, 1.5, 56); l.position.set(x, 5.8, 0); l.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  stationMeshes[id] = { lamp, tool, x };
+});
+
+// festive bits: trees + sleigh
+for (let i = 0; i < 9; i++) { const t = BABYLON.MeshBuilder.CreateCylinder("tree", { diameterTop: 0, diameterBottom: 2.4, height: 4, tessellation: 8 }, scene);
+  t.position.set(-24 + i*6, 2, 9 + (i%2)*2); t.material = mat("tm"+i, "#145c3a"); shadows.addShadowCaster(t);
+  const star = BABYLON.MeshBuilder.CreateSphere("s", { diameter: 0.4 }, scene); star.position.set(t.position.x, 4.2, t.position.z);
+  star.material = mat("sm"+i, "#ffd34d", "#ffcc33"); }
+const sleigh = BABYLON.MeshBuilder.CreateBox("sleigh", { width: 5, height: 1.4, depth: 4.4 }, scene);
+sleigh.position.set(DONE_X + 1.5, 0.9, 0); sleigh.material = mat("sl", "#a4161a", "#300"); shadows.addShadowCaster(sleigh);
+label("SLEIGH", 4, 1, 60, "#ffd34d").position.set(DONE_X + 1.5, 2.4, -2.3);
+
+// snow
+const snow = [];
+for (let i = 0; i < 160; i++) { const s = BABYLON.MeshBuilder.CreateSphere("sn", { diameter: 0.12, segments: 2 }, scene);
+  s.material = mat("snm", "#ffffff", "#8899aa"); s.position.set((Math.random()-0.5)*70, Math.random()*20, (Math.random()-0.5)*30); snow.push(s); }
+
+// toys
+const toyMeshes = {};
+function makeToy(key, lane) {
+  const root = new BABYLON.TransformNode("toy"+key, scene);
+  const bodyMat = mat("bmat"+key, "#7a8199");
+  const body = BABYLON.MeshBuilder.CreateBox("body", { width: 1, height: 1.1, depth: 0.8 }, scene);
+  body.parent = root; body.position.y = 1.0; body.material = bodyMat;
+  const head = BABYLON.MeshBuilder.CreateBox("head", { width: 0.8, height: 0.65, depth: 0.7 }, scene);
+  head.parent = root; head.position.y = 1.95; head.material = bodyMat;
+  const eyeMat = mat("eye"+key, "#000", "#222");
+  for (const ex of [-0.18, 0.18]) { const e = BABYLON.MeshBuilder.CreateSphere("e", { diameter: 0.16 }, scene);
+    e.parent = root; e.position.set(ex, 2.0, -0.36); e.material = eyeMat; }
+  const ant = BABYLON.MeshBuilder.CreateSphere("ant", { diameter: 0.18 }, scene); ant.parent = root; ant.position.y = 2.5;
+  ant.material = mat("ant"+key, "#333", "#111");
+  [body, head].forEach(m => shadows.addShadowCaster(m));
+  const tag = label("", 3.4, 0.85, 54, "#ffffff"); tag.parent = root; tag.position.y = 3.2; tag.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+  const bubble = label("", 4.6, 1.15, 46, "#06121f", "#ffffff"); bubble.parent = root; bubble.position.y = 4.1;
+  bubble.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL; bubble.isVisible = false;
+  root.position.set(QUEUE_X, 0.4, lane);
+  return { root, bodyMat, eyeMat, antMat: ant.material, tag, bubble, lane, targetX: QUEUE_X, painted: null };
+}
+
+const stationIndex = Object.fromEntries(STATIONS.map(([id], i) => [id, i]));
+function targetXFor(p) {
+  if (!p || p.station === "queued") return QUEUE_X;
+  if (p.station === "delivered") return DONE_X + 1.5;
+  return xOf(stationIndex[p.station]);
+}
+
+let t0 = performance.now();
+scene.registerBeforeRender(() => {
+  const dt = engine.getDeltaTime() / 1000, t = (performance.now() - t0) / 1000;
+  for (const s of snow) { s.position.y -= dt * 1.2; if (s.position.y < 0) s.position.y = 20; }
+  for (const k in toyMeshes) { const m = toyMeshes[k];
+    const dx = m.targetX - m.root.position.x; m.root.position.x += Math.sign(dx) * Math.min(Math.abs(dx), dt * 7);
+    m.root.position.y = 0.4 + (Math.abs(dx) > 0.05 ? Math.abs(Math.sin(t*10))*0.08 : 0); }
+  // station lamps
+  for (const id in stationMeshes) { const s = stationMeshes[id];
+    const busy = Object.values(lastToys).some(x => x.progress && x.progress.station === id && x.progress.state === "working");
+    const c = !workerUp && busy ? "#ff2030" : busy ? (id === "firmware" ? "#2f8cff" : "#ffb020") : "#1b2a40";
+    const pulse = busy ? (0.6 + 0.4*Math.sin(t*(workerUp?8:16))) : 1;
+    s.lamp.material.emissiveColor = BABYLON.Color3.FromHexString(c).scale(pulse);
+    s.tool.position.y = 3.6 - (busy && workerUp ? Math.abs(Math.sin(t*4))*0.7 : 0); }
+});
+engine.runRenderLoop(() => scene.render());
+addEventListener("resize", () => engine.resize());
+
+// ── UI ──
+function renderLegend() {
+  $("legend").innerHTML = boots.map((b, i) =>
+    `<span><i style="background:${bootColor(b)}"></i>work done by worker #${i+1} <code>${b}</code></span>`).join("") ||
+    "<span>chip colours = which worker process did that station</span>";
+}
+
+function renderToys(toys) {
+  $("toys").innerHTML = toys.map((t) => {
+    const p = t.progress; if (!p) return `<div class="toy"><div class="serial">${t.id} · ${t.runtime || "pending"}</div></div>`;
+    const spec = p.spec ? `<span class="swatch" style="background:${COLOR[p.spec.color]}"></span>${p.spec.color} · ${p.spec.personality}` : "awaiting letter agent…";
+    const chips = STATIONS.map(([id]) => {
+      const d = p.done[id];
+      if (d) return `<div class="chip done" style="background:${bootColor(d.boot)}" title="done by boot ${d.boot}">${SHORT[id]}</div>`;
+      if (p.station === id) return `<div class="chip ${workerUp ? "working" : "stalled"}">${SHORT[id]}</div>`;
+      return `<div class="chip">${SHORT[id]}</div>`;
+    }).join("");
+    const fw = p.done.firmware ? ` · <code>${p.done.firmware.image}</code>` : "";
+    const said = p.done.qa ? `<div class="said">🔊 "${p.done.qa.said}" ${p.done.qa.pass ? "✓ QA pass" : "✗"}</div>` : "";
+    const where = p.state === "done" ? "🛷 on the sleigh" : p.station === "queued" ? "queued" :
+      (workerUp ? "at " : "STALLED at ") + p.station;
+    return `<div class="toy"><div class="top"><span class="name">${p.child}'s robot</span><span class="serial">${p.serial}</span></div>
+      <div class="spec">${spec}${fw} · <b>${where}</b></div><div class="chips">${chips}</div>${said}</div>`;
+  }).join("");
+}
+
+function updateScene(toys) {
+  toys.forEach((t, i) => {
+    const p = t.progress; if (!p) return;
+    const key = t.id;
+    if (!toyMeshes[key]) toyMeshes[key] = makeToy(key, (i - (toys.length-1)/2) * 1.1);
+    const m = toyMeshes[key];
+    m.targetX = targetXFor(p);
+    m.tag.setText(p.child);
+    if (p.done.paint && m.painted !== p.spec.color) { m.painted = p.spec.color; m.bodyMat.diffuseColor = BABYLON.Color3.FromHexString(COLOR[p.spec.color]); }
+    if (p.done.firmware) { m.eyeMat.emissiveColor = BABYLON.Color3.FromHexString("#5affff"); m.antMat.emissiveColor = BABYLON.Color3.FromHexString("#ff3355"); }
+    if (p.done.qa && !m.bubble.isVisible) { m.bubble.setText(`Hi ${p.child}!`, "#06121f", "#ffffff"); m.bubble.isVisible = true; }
+  });
+}
+
+function diffLog(toys) {
+  for (const t of toys) { const p = t.progress; if (!p) continue;
+    const prev = lastToys[t.id] && lastToys[t.id].progress;
+    for (const [id] of STATIONS) { const d = p.done[id];
+      if (d && !(prev && prev.done[id])) {
+        let extra = id === "letter" ? ` → decided ${p.spec.color}/${p.spec.personality}` : id === "firmware" ? ` → ${d.image}` : "";
+        log(`${p.child}: ${id} done by worker ${d.boot}${extra}`, d.boot === currentBoot && boots.length > 1 ? "info" : ""); } } }
+  lastToys = Object.fromEntries(toys.map(t => [t.id, t]));
+}
+
+function setBanner() {
+  const b = $("banner");
+  if (!workerUp) { b.className = "down"; b.textContent = `☠ WORKER DOWN · ${Math.round((Date.now()-downSince)/1000)}s · line frozen, state safe in Diagrid`; }
+  else if (Date.now() < recoveredUntil) { b.className = "recovered"; b.textContent = `♻ RECOVERED · new worker ${currentBoot} resumed the line exactly where it stopped`; }
+  else { b.className = ""; b.textContent = `● WORKER ONLINE · boot ${currentBoot || "…"}`; }
+}
+
+async function poll() {
+  try {
+    const h = await (await fetch("/api/health", { cache: "no-store" })).json();
+    if (currentBoot && h.boot !== currentBoot) {
+      log(`Worker restarted: ${currentBoot} → ${h.boot}. Diagrid is replaying workflow history…`, "good");
+      recoveredUntil = Date.now() + 12000;
+    }
+    if (!workerUp) log(`Worker back online after ${Math.round((Date.now()-downSince)/1000)}s`, "good");
+    workerUp = true; currentBoot = h.boot; bootColor(h.boot);
+    if (shift) {
+      const s = await (await fetch(`/api/shift/${shift}?toys=${toyCount}`, { cache: "no-store" })).json();
+      diffLog(s.toys); updateScene(s.toys); renderToys(s.toys);
+    }
+  } catch (e) {
+    if (workerUp) { downSince = Date.now(); log("Worker unreachable: process is dead. Waiting for restart…", "bad"); }
+    workerUp = false;
+    renderToys(Object.values(lastToys));
+  }
+  renderLegend(); setBanner();
+}
+setInterval(poll, 800); poll();
+
+$("start").onclick = async () => {
+  for (const k in toyMeshes) { toyMeshes[k].root.dispose(); delete toyMeshes[k]; }
+  lastToys = {};
+  const r = await (await fetch("/api/shift", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ toys: 4 }) })).json();
+  shift = r.shift; toyCount = r.toys; localStorage.setItem("shift", shift); localStorage.setItem("toys", toyCount);
+  log(`Shift ${shift} started: ${toyCount} letters → ${toyCount} durable workflows`, "info");
+};
+$("kill").onclick = async () => {
+  log(`☠ Kill requested for worker ${currentBoot}`, "bad");
+  try { await fetch("/api/kill", { method: "POST" }); } catch (e) {}
+};
+</script>
+</body>
+</html>

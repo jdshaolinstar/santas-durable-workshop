@@ -1,0 +1,11 @@
+version: 1
+common:
+    appLogDestination: console
+apps:
+    - appID: santas-workshop
+      appPort: 0
+      appDirPath: .
+      command: ["uv", "run", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5001"]
+      appProtocol: http
+      logLevel: info
+      appLogDestination: console
