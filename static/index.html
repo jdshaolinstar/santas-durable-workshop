@@ -377,7 +377,7 @@ function updateScene() {
       const wrapped = u.boots && (u.boots.wrap || u.station === "sleigh" || u.state === "shipped");
       r.ribbon.forEach(m => m.isVisible = !!wrapped); r.wrapBox.isVisible = !!wrapped;
       if (wrapped) r.wrapBox.material.diffuseColor = BABYLON.Color3.FromHexString(bad ? "#ff4d5e" : "#2ec46d");
-      r.tag.setText(u.child || o.child, line === "durable" ? "#bfe3ff" : "#ffd9b0");
+      r.tag.setText((u.child || o.child) + (bad || u.state === "bricked" ? " ✗" : u.state === "shipped" ? " ✓" : ""), bad || u.state === "bricked" ? "#ff6b7a" : line === "durable" ? "#bfe3ff" : "#ffd9b0");
       const said = u.fw_child && (u.boots && (u.boots.qa || u.state === "shipped"));
       const showBubble = said && (u.state !== "shipped" || u.fw_child !== (u.child || o.child) || highlight.has(u.serial));
       if (showBubble) { const wrong = u.fw_child !== (u.child || o.child);

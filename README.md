@@ -1,66 +1,84 @@
 # 🎄 Santa's Durable Workshop
 
-**An autonomous toy assembly line where every station is an agent, and the line survives a crash.**
+**Two identical AI-agent assembly lines. One worker process. Kill it, and see which line survives.**
 
 ### ▶ Live demo: https://santas-durable-workshop-209671788628.us-central1.run.app
-Press **Start shift**, wait until a robot is in **Firmware Flash**, then press **☠ Kill worker**. The process really dies; Cloud Run restarts it and Diagrid resumes the line.
+1. Press **▶ Start shift**: 4 children's letters go down **both** lines.
+2. When the back line's first robot reaches **QA Voice Check** (~25s), press **☠ Kill worker**. The process really dies (`os._exit(1)`).
+3. Cloud Run restarts the container. Watch the scoreboards.
 
-Each child's letter to Santa becomes one personalized robot toy: their own colour, personality, and a
-firmware image that greets them by name. Every toy is a **durable Diagrid (Dapr) workflow**, and each of
-the 7 stations is an agent activity:
+Each child's letter to Santa becomes one personalized robot toy: its own colour, personality, and firmware that
+greets the child by name. Seven stations, each an agent:
 
 `Letter Agent → Chassis Bot → Paint Booth → Firmware Flash → QA Voice Check → Gift Wrap → Sleigh Loader`
 
-A live **Babylon.js 3D control room** shows the line. Press **☠ Kill worker** and the server process really
-dies (`os._exit(1)`, like a pod killer). The line freezes, the stalled stations turn red, the platform
-restarts the worker, and **Diagrid resumes every toy at the exact station it was on.**
+| | **Front line: durable agents (Diagrid)** | **Back line: plain agents** |
+|---|---|---|
+| How it runs | Each toy is a **Diagrid / Dapr workflow**; each station is an activity whose result is recorded | Same agents in ordinary threads; only the order queue survives |
+| After a crash | Resumes every toy at the exact station it was on | Restarts every unfinished order, the way a typical app does |
+| Letter agent | Its decision is **replayed** from history, never re-asked | Re-asked: a new answer, tokens paid again |
+| Interrupted firmware flash | Resumed with the **identical** image (idempotent) | Resumed with a different image: the bootloader **bricks** the chip |
+| Work in progress | Every unit keeps its owner (stable workflow ID + serial) | Grabs WIP units off the floor, repaints over old paint (**two-tone**), skips "already flashed" units (**wrong personality / wrong name**) |
+| Typical result of one kill | **4/4 correct, 4 agent calls, 0 scrap** | **2/4 correct, 8 agent calls, 1 bricked, 2 two-tone robots shipped** |
 
-## Why this matters: the failure modes of an agent-run line
+**The proof is on screen.** Every station chip is coloured by the worker process (boot id) that did it: after a kill,
+pre-crash stations keep worker #1's colour (not redone); only the interrupted station onward carries worker #2's.
 
-| If a station agent dies and you just restart… | What Diagrid does |
-|---|---|
-| **The line stalls**: every toy in flight is stuck | The new worker picks up every in-flight workflow automatically |
-| **Finished work is redone**: chassis rebuilt, parts and tokens burned twice | Completed activities are replayed from history, never re-executed |
-| **Decisions change**: the letter agent re-decides, so the toy is painted *blue* but flashed with a *red* config | The agent's recorded decision is replayed, so spec, paint and firmware always agree |
-| **Wrong config to the wrong unit**: a naive queue shifts, and Maya's robot says "Hi Leo!" | Each toy is its own workflow instance with a stable ID; firmware is derived only from (serial, recorded spec), so a retried flash is idempotent |
+### About "agents" and inference
+**No LLM is called in this demo.** The Letter Agent's decision (colour + personality) is *simulated* with randomness,
+standing in for an LLM's non-determinism; that's exactly what makes re-asking after a crash dangerous. Swapping in a
+real model (e.g. a CrewAI agent via `diagrid.agent.crewai.DaprWorkflowAgentRunner`, or Gemini/Claude/OpenAI) changes one
+function, `decide_spec()` in `workshop.py`, and nothing else. "Sim. LLM cost" in the UI assumes $0.04 per call.
 
-**The proof is on screen:** every station chip is coloured by the worker process (boot id) that did it.
-After a kill you'll see pre-crash stations keep worker #1's colour (not redone), and only the
-interrupted station and later ones carry worker #2's colour.
+## Neo4j: the factory floor's memory
+Workflows can be replayed; the physical world can't. Paint that was sprayed stays sprayed. Every physical action from
+**both** lines is written to a **Neo4j Aura** genealogy graph:
+
+```
+(:Shift)<-[:IN]-(:Order)-[:BUILT]->(:Unit)-[:PAINTED_WITH]->(:Lot)
+(:Decision)-[:FOR]->(:Order)        every letter-agent call (each costs tokens)
+(:Boot)                             every worker process that ever ran
+```
+
+It powers the scoreboards (agent calls, repaints, scrap), the **Run history** tab (every shift is saved and can be
+replayed), and the **Recall** tab: *"Paint lot LOT-RED-90A1 was contaminated: which children's toys used it, on which
+line, and are they already on the sleigh?"* is one Cypher traversal, and the affected robots light up in 3D.
 
 ## Architecture
 
 ```
-Browser (Babylon.js control room)
-   │  poll /api/shift/{id}, /api/health      ☠ POST /api/kill → os._exit(1)
+Browser (Babylon.js 3D control room)
+   │  poll /api/shift/{id}, /api/health, /api/shifts, /api/recall      ☠ POST /api/kill → os._exit(1)
    ▼
-FastAPI + Dapr WorkflowRuntime (one Python process, hosted on Render, auto-restarted on crash)
-   │  build_toy workflow per toy: durable timer (stagger) → 7 station activities
-   │  ctx.set_custom_status(...) after every step → live progress, stored durably
-   ▼
-Diagrid Catalyst (managed Dapr workflow engine + state): the source of truth that outlives the process
+Google Cloud Run: ONE Python process (FastAPI), min=max=1 instance, auto-restarted when killed
+   ├─ durable line: Dapr WorkflowRuntime, build_toy workflow per toy → 7 activities ─────► Diagrid Catalyst
+   │                                                         (workflow engine + history; outlives the process)
+   └─ plain line:   threads; on boot, plain.recover() restarts unfinished orders
+   both lines ──► Neo4j Aura (factory floor: genealogy graph, decisions, lots, boots)
 ```
 
-## Run it
+Files: `workshop.py` (durable line), `plain.py` (plain line), `floor.py` (Neo4j), `main.py` (API), `static/index.html` (3D).
+
+## Run it locally
 
 ```bash
 diagrid login
 uv sync
-./run-local.sh   # or: diagrid dev run -f dev.yaml --project santas-workshop --approve
-# open http://localhost:5001 → Start shift → Kill worker during Firmware Flash → re-run the command
+# .env: NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD
+./run-local.sh     # supervisor loop: restarts the worker when it dies, like a cloud platform
+# open http://localhost:5001
 ```
 
-Hosted on **Google Cloud Run** (min/max 1 instance, always-on CPU): set `APP_ID`, `DAPR_API_TOKEN`, `DAPR_GRPC_ENDPOINT`, `DAPR_HTTP_ENDPOINT` from your Diagrid
-App ID and run `uvicorn main:app` (see `Dockerfile`). Cloud Run restarts the container when it is killed,
-so the hosted demo recovers on its own.
+Hosted on **Google Cloud Run**: `gcloud run deploy --source .` with `DAPR_API_TOKEN`, `DAPR_GRPC_ENDPOINT`,
+`DAPR_HTTP_ENDPOINT` (from `diagrid appid create`), `NEO4J_*`, `INSTANCE_NAME=cloud`, `BOOT_DELAY=8` (keeps the outage
+visible for a few seconds), `--min-instances 1 --max-instances 1 --no-cpu-throttling`.
 
 ## Roadmap
-- **Neo4j Relate**: product genealogy graph (Child → Unit → Parts/Lot → Firmware → Decision → Crash events), with a
-  "recall" query: *paint lot P-17 was bad: which children's toys are affected, and are they on the sleigh yet?*
-- **CrewAI**: an LLM letter-reader agent via `diagrid.agent.crewai.DaprWorkflowAgentRunner`, so each LLM call is a checkpoint.
-- **Nasiko**: host the worker with traces per station and automatic restarts.
+- **Real LLM letter agent** (CrewAI on Diagrid), so every model call is a checkpoint and never paid twice.
+- **Nasiko**: run the worker as a governed agent with traces per station.
 - **Teleop escalation**: when QA fails, the workflow durably waits for a remote human operator's decision, even across crashes.
 
 ## Built at
 Durable Agents Hack Day, Dec 11 2026, AWS Builder Loft SF. Started from the Diagrid Python workflow quickstart's
-patterns (WorkflowRuntime + FastAPI + crash endpoint); the workshop line, agents and 3D control room were built during the event.
+patterns (WorkflowRuntime + FastAPI + crash endpoint). Everything else (both lines, the agents, the Neo4j floor graph,
+the 3D control room, the Cloud Run deployment) was built during the event.
