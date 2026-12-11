@@ -19,8 +19,18 @@ WORKSHOP = os.getenv("WORKSHOP_URL", "https://santas-durable-workshop-2096717886
 _last_shift = {"id": None}
 
 
+class WorkerDown(Exception):
+    pass
+
+
 def _get(path: str):
-    return httpx.get(WORKSHOP + path, timeout=20.0).json()
+    try:
+        r = httpx.get(WORKSHOP + path, timeout=20.0)
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:  # noqa: BLE001
+        raise WorkerDown(f"The factory worker is not answering ({e.__class__.__name__}). It is probably restarting "
+                         "after a crash; Diagrid keeps the durable line's progress. Try again in ~15 seconds.") from e
 
 
 def _post(path: str, body: dict | None = None):
@@ -42,7 +52,7 @@ def _summarize(snap: dict) -> str:
     return "\n".join(out)
 
 
-@function_tool
+@function_tool(failure_error_function=lambda ctx, err: str(err))
 def start_shift() -> str:
     """Start a new production shift: 4 children's letters go down BOTH the durable (Diagrid) line and the plain line."""
     r = _post("/api/shift", {"toys": 4})
@@ -50,7 +60,7 @@ def start_shift() -> str:
     return f"Started {r['shift']} with {r['toys']} toys on each line."
 
 
-@function_tool
+@function_tool(failure_error_function=lambda ctx, err: str(err))
 def line_status(shift_id: str = "") -> str:
     """Get the live status and scoreboard of both assembly lines for a shift (defaults to the latest shift)."""
     sid = shift_id or _last_shift["id"]
@@ -63,7 +73,7 @@ def line_status(shift_id: str = "") -> str:
     return f"Worker boot {health['boot']} (up {health['uptime']}s). Shift {sid}:\n" + _summarize(_get(f"/api/shift/{sid}"))
 
 
-@function_tool
+@function_tool(failure_error_function=lambda ctx, err: str(err))
 def kill_worker() -> str:
     """Hard-kill the factory worker process (simulates a crash / pod kill). It auto-restarts; Diagrid resumes the durable line."""
     try:
@@ -73,14 +83,14 @@ def kill_worker() -> str:
         return f"Kill sent (connection dropped as the process died: {e})."
 
 
-@function_tool
+@function_tool(failure_error_function=lambda ctx, err: str(err))
 def paint_lots(shift_id: str = "") -> str:
     """List the paint lots used in a shift (from the Neo4j factory-floor graph)."""
     sid = shift_id or _last_shift["id"] or (_get("/api/shifts")["shifts"] or [{}])[0].get("id")
     return json.dumps(_get(f"/api/shift/{sid}")["lots"])
 
 
-@function_tool
+@function_tool(failure_error_function=lambda ctx, err: str(err))
 def recall_lot(lot_id: str) -> str:
     """Run a Neo4j genealogy recall for a paint lot: which children's toys used it, on which line, and whether they shipped."""
     r = _get(f"/api/recall?lot={lot_id}")
@@ -88,7 +98,7 @@ def recall_lot(lot_id: str) -> str:
     return f"Recall {lot_id}: {len(rows)} unit(s)\n" + "\n".join(rows) + f"\nCypher used:\n{r['cypher']}"
 
 
-@function_tool
+@function_tool(failure_error_function=lambda ctx, err: str(err))
 def run_history() -> str:
     """List recent saved shifts (run history) with how many orders were delivered."""
     return json.dumps(_get("/api/shifts")["shifts"])
