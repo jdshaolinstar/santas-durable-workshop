@@ -1,0 +1,52 @@
+{
+  "protocolVersion": "0.2.9",
+  "name": "workshop-foreman",
+  "description": "Remote operator for Santa's Durable Workshop: starts shifts on a durable (Diagrid) and a plain agent assembly line, reports scoreboards, runs Neo4j paint-lot recalls, and kills the worker to demonstrate crash recovery.",
+  "url": "http://localhost:10003/",
+  "agentFramework": "openai-agents",
+  "preferredTransport": "JSONRPC",
+  "provider": {
+    "organization": "Nasiko",
+    "url": "https://nasiko.com"
+  },
+  "version": "1.0.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
+  },
+  "securitySchemes": {},
+  "security": [],
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "factory_ops",
+      "name": "Factory operations",
+      "description": "Start shifts, report line status, kill the worker, recall paint lots, show run history.",
+      "tags": [
+        "durable",
+        "diagrid",
+        "neo4j",
+        "factory",
+        "teleop"
+      ],
+      "examples": [
+        "Start a shift",
+        "How are both lines doing?",
+        "Kill the worker",
+        "Recall the red paint lot"
+      ],
+      "inputModes": [
+        "text/plain"
+      ],
+      "outputModes": [
+        "text/plain"
+      ]
+    }
+  ]
+}

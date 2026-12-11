@@ -25,10 +25,11 @@ greets the child by name. Seven stations, each an agent:
 pre-crash stations keep worker #1's colour (not redone); only the interrupted station onward carries worker #2's.
 
 ### About "agents" and inference
-**No LLM is called in this demo.** The Letter Agent's decision (colour + personality) is *simulated* with randomness,
+**No LLM is called on the assembly line itself.** The Letter Agent's decision (colour + personality) is *simulated* with randomness,
 standing in for an LLM's non-determinism; that's exactly what makes re-asking after a crash dangerous. Swapping in a
 real model (e.g. a CrewAI agent via `diagrid.agent.crewai.DaprWorkflowAgentRunner`, or Gemini/Claude/OpenAI) changes one
 function, `decide_spec()` in `workshop.py`, and nothing else. "Sim. LLM cost" in the UI assumes $0.04 per call.
+The **Workshop Foreman** (below) *does* use a real LLM, via Nasiko's LLM router.
 
 ## Neo4j: the factory floor's memory
 Workflows can be replayed; the physical world can't. Paint that was sprayed stays sprayed. Every physical action from
@@ -43,6 +44,19 @@ Workflows can be replayed; the physical world can't. Paint that was sprayed stay
 It powers the scoreboards (agent calls, repaints, scrap), the **Run history** tab (every shift is saved and can be
 replayed), and the **Recall** tab: *"Paint lot LOT-RED-90A1 was contaminated: which children's toys used it, on which
 line, and are they already on the sleigh?"* is one Cypher traversal, and the affected robots light up in 3D.
+
+## Nasiko: the Workshop Foreman (remote-operator agent)
+`nasiko-foreman/` is an **A2A agent deployed on Nasiko** (scaffolded with `nasiko new openai`). Chat with it to run the
+live factory: *"start a shift"*, *"how are both lines doing?"*, *"kill the worker"*, *"recall the red paint lot"*,
+*"show run history"*. Its tools call the workshop's API on Cloud Run; its **LLM calls go through Nasiko's router**, and
+every turn is traced in Nasiko's Sessions view. It's the teleop console for an autonomous line: a human operator
+supervising agents that keep working through crashes.
+
+```bash
+nasiko auth login
+nasiko upload nasiko-foreman           # server-side build + deploy
+nasiko chat --agent workshop-foreman "Start a shift, then compare both lines"
+```
 
 ## Architecture
 
@@ -75,7 +89,6 @@ visible for a few seconds), `--min-instances 1 --max-instances 1 --no-cpu-thrott
 
 ## Roadmap
 - **Real LLM letter agent** (CrewAI on Diagrid), so every model call is a checkpoint and never paid twice.
-- **Nasiko**: run the worker as a governed agent with traces per station.
 - **Teleop escalation**: when QA fails, the workflow durably waits for a remote human operator's decision, even across crashes.
 
 ## Built at
