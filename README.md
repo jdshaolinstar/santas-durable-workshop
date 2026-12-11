@@ -46,12 +46,12 @@ Diagrid Catalyst (managed Dapr workflow engine + state): the source of truth tha
 ```bash
 diagrid login
 uv sync
-uv run diagrid dev run -f dev.yaml --project santas-workshop --approve
+./run-local.sh   # or: diagrid dev run -f dev.yaml --project santas-workshop --approve
 # open http://localhost:5001 → Start shift → Kill worker during Firmware Flash → re-run the command
 ```
 
 Hosted on **Google Cloud Run** (min/max 1 instance, always-on CPU): set `APP_ID`, `DAPR_API_TOKEN`, `DAPR_GRPC_ENDPOINT`, `DAPR_HTTP_ENDPOINT` from your Diagrid
-App ID and run `uvicorn main:app` (see `render.yaml`). Render restarts the process when it's killed,
+App ID and run `uvicorn main:app` (see `Dockerfile`). Cloud Run restarts the container when it is killed,
 so the hosted demo recovers on its own.
 
 ## Roadmap

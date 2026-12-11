@@ -21,6 +21,13 @@ import workshop
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("main")
 
+# Optional: hold the restarted worker down for a few seconds so the outage is visible in the
+# demo (Cloud Run restarts a killed container in ~2s). Work is NOT lost while it's down.
+BOOT_DELAY = float(os.environ.get("BOOT_DELAY", "0"))
+if BOOT_DELAY:
+    logger.info(f"Simulating slow restart: booting in {BOOT_DELAY}s")
+    time.sleep(BOOT_DELAY)
+
 runtime = WorkflowRuntime()
 runtime.register_workflow(workshop.build_toy)
 for fn in workshop.ACTIVITIES.values():
