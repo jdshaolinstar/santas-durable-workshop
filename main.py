@@ -1,10 +1,14 @@
 """Santa's Durable Workshop: API + 3D control room.
 
-Run locally:   uv run diagrid dev run -f dev.yaml --project santas-workshop --approve
-Run hosted:    uvicorn main:app  (with DAPR_GRPC_ENDPOINT / DAPR_HTTP_ENDPOINT / DAPR_API_TOKEN / APP_ID set)
+Two identical assembly lines run side by side in ONE worker process:
+  * durable: every toy is a Diagrid workflow
+  * plain:   the same agents in ordinary threads (no durable execution)
+Kill the process and watch how each line comes back.
+
+Run locally:   ./run-local.sh   (or: diagrid dev run -f dev.yaml --project santas-workshop --approve)
+Run hosted:    uvicorn main:app  (with DAPR_* env vars from a Diagrid App ID, and NEO4J_* for the floor)
 """
 
-import json
 import logging
 import os
 import threading
@@ -16,6 +20,8 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
+import floor
+import plain
 import workshop
 
 logging.basicConfig(level=logging.INFO)
@@ -28,6 +34,9 @@ if BOOT_DELAY:
     logger.info(f"Simulating slow restart: booting in {BOOT_DELAY}s")
     time.sleep(BOOT_DELAY)
 
+floor.setup()
+floor.record_boot(workshop.BOOT_ID)
+
 runtime = WorkflowRuntime()
 runtime.register_workflow(workshop.build_toy)
 for fn in workshop.ACTIVITIES.values():
@@ -35,7 +44,10 @@ for fn in workshop.ACTIVITIES.values():
 runtime.start()
 client = DaprWorkflowClient()
 
-logger.info(f"=== Workshop worker booted: boot={workshop.BOOT_ID} ===")
+# The plain line has no durable execution: it "recovers" the way a typical app does.
+threading.Thread(target=plain.recover, daemon=True).start()
+
+logger.info(f"=== Workshop worker booted: boot={workshop.BOOT_ID} host={floor.HOST} ===")
 
 app = FastAPI(title="Santa's Durable Workshop")
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -56,41 +68,41 @@ class ShiftRequest(BaseModel):
     toys: int = 4
 
 
-def toy_id(shift: str, i: int) -> str:
-    return f"{shift}-toy-{i}"
-
-
 @app.post("/api/shift")
 def start_shift(req: ShiftRequest):
     n = max(1, min(req.toys, len(workshop.LETTERS)))
     shift = "shift-" + uuid.uuid4().hex[:6]
+    stagger = 6 * workshop.SPEED
+    floor.create_shift(shift, workshop.BOOT_ID)
+    plain_orders = []
     for i in range(n):
         letter = workshop.LETTERS[i]
-        order = {"serial": f"RB-{shift[-4:].upper()}-{i + 1:02d}", "child": letter["child"],
-                 "city": letter["city"], "letter": letter["text"], "delay": i * 6 * workshop.SPEED}
-        client.schedule_new_workflow(workflow=workshop.build_toy, input=order,
-                                     instance_id=toy_id(shift, i))
-    logger.info(f"Started {shift} with {n} toys")
+        for line in ("durable", "plain"):
+            floor.create_order(shift, line, i, letter["child"], letter["text"])
+        key = floor.order_key(shift, "durable", i)
+        order = {"serial": f"DU-{shift[-4:].upper()}-{i + 1:02d}", "key": key, "shift": shift, "idx": i,
+                 "child": letter["child"], "letter": letter["text"], "delay": i * stagger}
+        client.schedule_new_workflow(workflow=workshop.build_toy, input=order, instance_id=f"{shift}-toy-{i}")
+        plain_orders.append({"key": floor.order_key(shift, "plain", i), "shift": shift, "idx": i,
+                             "child": letter["child"], "letter": letter["text"]})
+    plain.start(shift, plain_orders, stagger)
+    logger.info(f"Started {shift} with {n} toys on each line")
     return {"shift": shift, "toys": n}
 
 
 @app.get("/api/shift/{shift}")
-def shift_status(shift: str, toys: int = 4):
-    out = []
-    for i in range(toys):
-        iid = toy_id(shift, i)
-        try:
-            st = client.get_workflow_state(instance_id=iid)
-        except Exception as e:  # noqa: BLE001
-            out.append({"id": iid, "error": str(e)})
-            continue
-        if not st:
-            out.append({"id": iid, "missing": True})
-            continue
-        status = st.runtime_status.name if hasattr(st.runtime_status, "name") else str(st.runtime_status)
-        custom = json.loads(st.serialized_custom_status) if st.serialized_custom_status else None
-        out.append({"id": iid, "runtime": status, "progress": custom})
-    return {"shift": shift, "boot": workshop.BOOT_ID, "toys": out}
+def shift_status(shift: str):
+    return {"shift": shift, "boot": workshop.BOOT_ID, "lines": floor.snapshot(shift), "lots": floor.lots(shift)}
+
+
+@app.get("/api/shifts")
+def shift_history():
+    return {"shifts": floor.shifts()}
+
+
+@app.get("/api/recall")
+def recall(lot: str):
+    return {"lot": lot, "cypher": floor.RECALL_CYPHER, "units": floor.recall(lot)}
 
 
 @app.post("/api/kill")

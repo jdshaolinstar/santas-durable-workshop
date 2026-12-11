@@ -1,12 +1,12 @@
 """
-Santa's Durable Workshop: an autonomous toy assembly line where every station is an
-agent, and every toy is one durable Diagrid (Dapr) workflow.
+Santa's Durable Workshop: the DURABLE line.
 
-Each station is a workflow *activity*. Diagrid records each activity's result, so if the
-worker process dies mid-line, the restarted worker resumes every toy at the exact station
-it was on. Stations that already finished are NOT re-run, and decisions already made
-(like the letter agent's choice of colour and personality) are replayed from the record
-instead of being made again.
+Every toy is one durable Diagrid (Dapr) workflow and every station is an agent *activity*.
+Diagrid records each activity's result, so if the worker dies mid-line the restarted worker
+resumes every toy at the exact station it was on: finished stations are not re-run, and the
+letter agent's decision is replayed from history instead of being made again.
+
+Physical actions are written to the factory floor (Neo4j) idempotently, keyed by serial.
 """
 
 import hashlib
@@ -20,10 +20,12 @@ from datetime import timedelta
 
 from dapr.ext.workflow import DaprWorkflowContext, WorkflowActivityContext
 
+import floor
+
 logger = logging.getLogger("workshop")
 
-# A fresh id every time the worker process boots. Every activity stamps its result with
-# the boot that ran it, so the UI can prove which work happened before and after a crash.
+# A fresh id every time the worker process boots. Every station stamps the boot that did the
+# work, so the UI can prove which work happened before and after a crash.
 BOOT_ID = uuid.uuid4().hex[:6]
 BOOTED_AT = time.time()
 
@@ -39,6 +41,7 @@ STATIONS = [
     ("wrap", "Gift Wrap", 3),
     ("sleigh", "Sleigh Loader", 2),
 ]
+SECONDS = {s: secs for s, _, secs in STATIONS}
 
 COLORS = ["red", "green", "blue", "gold", "purple", "silver"]
 PERSONALITIES = ["brave", "silly", "curious", "gentle", "sporty", "sleepy"]
@@ -50,70 +53,92 @@ LETTERS = [
     {"child": "Sam", "city": "Denver", "text": "I would like a robot buddy for soccer practice!"},
     {"child": "Aiko", "city": "San Jose", "text": "A robot that can sing me to sleep please."},
     {"child": "Mateo", "city": "Phoenix", "text": "Robot that dances!!! and is green maybe."},
-    {"child": "Zara", "city": "Chicago", "text": "I want a robot to explore the backyard with."},
-    {"child": "Noah", "city": "Boston", "text": "Dear Santa, a robot that can read stories."},
 ]
 
 
-def _work(station: str, order: dict) -> dict:
-    seconds = dict((s[0], s[2]) for s in STATIONS)[station] * SPEED
-    logger.info(f"[{BOOT_ID}] {order['serial']} {station}: working ~{seconds:.0f}s")
-    time.sleep(seconds)
-    return {"station": station, "boot": BOOT_ID, "at": time.time()}
+def decide_spec(child: str) -> dict:
+    """The letter agent's decision. Deliberately NON-deterministic, standing in for an LLM call:
+    ask twice and you may get a different answer. (No model is called in this demo; swap this
+    body for a CrewAI / LLM call and nothing else changes.)"""
+    return {"color": random.choice(COLORS), "personality": random.choice(PERSONALITIES),
+            "greeting": f"Hi {child}!"}
 
 
-# ── Station agents (activities) ───────────────────────────────────────────────
-
-def letter_agent(ctx: WorkflowActivityContext, order: dict) -> dict:
-    """Reads the child's letter and DECIDES the toy spec.
-
-    This decision is deliberately non-deterministic (like an LLM call). Without durable
-    execution a crash means re-asking, and the toy might be painted blue but flashed
-    with a red config. With Diagrid the recorded decision is replayed after a crash.
-    """
-    r = _work("letter", order)
-    r["spec"] = {
-        "color": random.choice(COLORS),
-        "personality": random.choice(PERSONALITIES),
-        "greeting": f"Hi {order['child']}! Merry Christmas!",
-    }
-    logger.info(f"[{BOOT_ID}] {order['serial']} letter agent decided {r['spec']}")
-    return r
+def firmware_image(serial: str, child: str, spec: dict) -> str:
+    blob = json.dumps({"serial": serial, "child": child, "spec": spec}, sort_keys=True)
+    return "FW-" + hashlib.sha256(blob.encode()).hexdigest()[:8].upper()
 
 
-def chassis_bot(ctx: WorkflowActivityContext, order: dict) -> dict:
-    return _work("chassis", order)
+def sleep_station(station):
+    time.sleep(SECONDS[station] * SPEED)
 
 
-def paint_booth(ctx: WorkflowActivityContext, order: dict) -> dict:
-    r = _work("paint", order)
-    r["painted"] = order["spec"]["color"]
-    return r
+# ── Durable station agents (activities) ──────────────────────────────────────
+
+def letter_agent(ctx: WorkflowActivityContext, o: dict) -> dict:
+    floor.order_stage(o["key"], "letter")
+    sleep_station("letter")
+    spec = decide_spec(o["child"])
+    floor.record_decision(o["key"], spec, BOOT_ID)
+    logger.info(f"[{BOOT_ID}] durable {o['child']}: letter agent decided {spec}")
+    return {"spec": spec, "boot": BOOT_ID}
 
 
-def firmware_flash(ctx: WorkflowActivityContext, order: dict) -> dict:
-    """Flashes the per-child firmware. Idempotent by design: the image is derived only
-    from (serial, recorded spec), so a retried flash after a crash writes the exact same
-    bytes to the same serial. It can never pick up another child's config."""
-    r = _work("firmware", order)
-    image = json.dumps({"serial": order["serial"], "spec": order["spec"]}, sort_keys=True)
-    r["image"] = "FW-" + hashlib.sha256(image.encode()).hexdigest()[:10].upper()
-    return r
+def chassis_bot(ctx: WorkflowActivityContext, o: dict) -> dict:
+    floor.ensure_unit(o["serial"], o["shift"], "durable", o["key"], o["child"], BOOT_ID)  # MERGE
+    floor.set_station(o["serial"], "chassis", "working", BOOT_ID)
+    sleep_station("chassis")
+    floor.set_station(o["serial"], "chassis", "done", BOOT_ID)
+    return {"boot": BOOT_ID}
 
 
-def qa_voice_check(ctx: WorkflowActivityContext, order: dict) -> dict:
-    r = _work("qa", order)
-    r["said"] = order["spec"]["greeting"]
-    r["pass"] = order["child"] in r["said"]
-    return r
+def paint_booth(ctx: WorkflowActivityContext, o: dict) -> dict:
+    floor.set_station(o["serial"], "paint", "working", BOOT_ID)
+    # paint goes on as soon as the spray starts; idempotent: same colour again is a no-op
+    lot, _ = floor.paint(o["serial"], o["spec"]["color"], o["shift"], idempotent=True)
+    sleep_station("paint")
+    floor.set_station(o["serial"], "paint", "done", BOOT_ID)
+    return {"boot": BOOT_ID, "lot": lot}
 
 
-def gift_wrap(ctx: WorkflowActivityContext, order: dict) -> dict:
-    return _work("wrap", order)
+def firmware_flash(ctx: WorkflowActivityContext, o: dict) -> dict:
+    """Idempotent: the image depends only on (serial, child, recorded spec), so a flash
+    interrupted by a crash is resumed with the identical image."""
+    image = firmware_image(o["serial"], o["child"], o["spec"])
+    floor.set_station(o["serial"], "firmware", "working", BOOT_ID)
+    floor.flash_start(o["serial"], image, o["child"], o["spec"]["personality"])
+    sleep_station("firmware")
+    floor.flash_finish(o["serial"])
+    floor.set_station(o["serial"], "firmware", "done", BOOT_ID)
+    return {"boot": BOOT_ID, "image": image}
 
 
-def sleigh_loader(ctx: WorkflowActivityContext, order: dict) -> dict:
-    return _work("sleigh", order)
+def qa_voice_check(ctx: WorkflowActivityContext, o: dict) -> dict:
+    floor.set_station(o["serial"], "qa", "working", BOOT_ID)
+    sleep_station("qa")
+    u = floor.get_unit(o["serial"])
+    ok = (u.get("fw_child") == o["child"] and (u.get("colors") or [None])[-1] == o["spec"]["color"]
+          and u.get("fw_personality") == o["spec"]["personality"])
+    if not ok:
+        floor.add_defect(o["serial"], "QA: unit does not match the order")
+    floor.set_station(o["serial"], "qa", "done", BOOT_ID)
+    return {"boot": BOOT_ID, "pass": ok}
+
+
+def gift_wrap(ctx: WorkflowActivityContext, o: dict) -> dict:
+    floor.set_station(o["serial"], "wrap", "working", BOOT_ID)
+    sleep_station("wrap")
+    floor.set_station(o["serial"], "wrap", "done", BOOT_ID)
+    return {"boot": BOOT_ID}
+
+
+def sleigh_loader(ctx: WorkflowActivityContext, o: dict) -> dict:
+    floor.set_station(o["serial"], "sleigh", "working", BOOT_ID)
+    sleep_station("sleigh")
+    floor.set_station(o["serial"], "sleigh", "done", BOOT_ID)
+    floor.set_unit(o["serial"], state="shipped")
+    floor.deliver_order(o["key"])
+    return {"boot": BOOT_ID}
 
 
 ACTIVITIES = {
@@ -130,27 +155,21 @@ ACTIVITIES = {
 # ── The workflow: one per toy ─────────────────────────────────────────────────
 
 def build_toy(ctx: DaprWorkflowContext, order: dict):
-    progress = {"serial": order["serial"], "child": order["child"], "station": "queued",
-                "state": "waiting", "done": {}, "spec": None}
-
-    def publish():
-        ctx.set_custom_status(json.dumps(progress))
-
-    publish()
-    # Stagger toys onto the conveyor. A durable timer: survives crashes too.
-    if order.get("delay", 0) > 0:
+    progress = {"serial": order["serial"], "child": order["child"], "station": "queued", "done": {}}
+    ctx.set_custom_status(json.dumps(progress))
+    if order.get("delay", 0) > 0:  # stagger onto the conveyor with a durable timer
         yield ctx.create_timer(timedelta(seconds=order["delay"]))
 
     for station, _label, _secs in STATIONS:
-        progress["station"], progress["state"] = station, "working"
-        publish()
+        progress["station"] = station
+        ctx.set_custom_status(json.dumps(progress))
         result = yield ctx.call_activity(ACTIVITIES[station], input=order)
         if station == "letter":
             order = {**order, "spec": result["spec"]}
             progress["spec"] = result["spec"]
-        progress["done"][station] = result
-        publish()
+        progress["done"][station] = result.get("boot")
+        ctx.set_custom_status(json.dumps(progress))
 
-    progress["station"], progress["state"] = "delivered", "done"
-    publish()
+    progress["station"] = "delivered"
+    ctx.set_custom_status(json.dumps(progress))
     return progress
