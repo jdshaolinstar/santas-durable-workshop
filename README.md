@@ -2,6 +2,9 @@
 
 **An autonomous toy assembly line where every station is an agent, and the line survives a crash.**
 
+### ▶ Live demo: https://santas-durable-workshop-209671788628.us-central1.run.app
+Press **Start shift**, wait until a robot is in **Firmware Flash**, then press **☠ Kill worker**. The process really dies; Cloud Run restarts it and Diagrid resumes the line.
+
 Each child's letter to Santa becomes one personalized robot toy: their own colour, personality, and a
 firmware image that greets them by name. Every toy is a **durable Diagrid (Dapr) workflow**, and each of
 the 7 stations is an agent activity:
@@ -47,7 +50,7 @@ uv run diagrid dev run -f dev.yaml --project santas-workshop --approve
 # open http://localhost:5001 → Start shift → Kill worker during Firmware Flash → re-run the command
 ```
 
-Hosted: set `APP_ID`, `DAPR_API_TOKEN`, `DAPR_GRPC_ENDPOINT`, `DAPR_HTTP_ENDPOINT` from your Diagrid
+Hosted on **Google Cloud Run** (min/max 1 instance, always-on CPU): set `APP_ID`, `DAPR_API_TOKEN`, `DAPR_GRPC_ENDPOINT`, `DAPR_HTTP_ENDPOINT` from your Diagrid
 App ID and run `uvicorn main:app` (see `render.yaml`). Render restarts the process when it's killed,
 so the hosted demo recovers on its own.
 

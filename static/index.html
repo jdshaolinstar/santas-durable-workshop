@@ -304,7 +304,7 @@ $("start").onclick = async () => {
 };
 $("kill").onclick = async () => {
   log(`☠ Kill requested for worker ${currentBoot}`, "bad");
-  try { await fetch("/api/kill", { method: "POST" }); } catch (e) {}
+  try { await fetch("/api/kill", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (e) {}
 };
 </script>
 </body>
